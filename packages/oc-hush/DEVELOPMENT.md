@@ -1,10 +1,11 @@
 # Developing oc-hush
 
-An OpenCode V2 plugin with three parts:
+An OpenCode V2 plugin with four parts:
 
 - **Server** (`src/index.ts`, `src/hush.ts`): the agent tool, credential storage, output redaction and the RPC.
 - **TUI** (`src/tui.tsx`): the dialog and `/hush-forget` in the terminal.
 - **Desktop** (`src/gui.tsx`, published as `./gui-experimental`): the dialog, composer pill and `/hush-forget` in the desktop app. It uses the app’s experimental plugin GUI API and runs only in the desktop app, not on the web.
+- **Rune** (`rune/`): a standalone Psychoscript window plugin. Load it with `opencode-desktop --plugin-dir /absolute/path/to/oc-hush/rune`. It uses `Server.RpcAsync` against the server and directory of the routed session.
 
 ## Commands
 
@@ -33,7 +34,8 @@ The desktop app loads plugin GUIs only from the global config (`~/.config/openco
 
 ## Agent tool
 
-- `hush_request_secret` with `{ label }`: asks the user for a credential and returns `{ file }`, a private file holding it. The agent reads the file inside the command that needs it, with OpenCode’s normal shell tool: `GH_TOKEN="$(cat <file>)" gh repo list`. The credential itself is never returned.
+- `hush_request_secret` takes `{ label, envName? }`. The name is a suggestion. The private UI reply alone can include `saveAs`. A temporary approval returns `{ file }` for use inside a command such as `GH_TOKEN="$(cat <file>)" gh repo list`.
+- A save or a match for an existing Hush entry returns `{ envName }`. The `create.before` shell hook supplies the credential to commands referencing that variable in the location directory or its descendants. Use `GH_TOKEN="$GH_TOKEN" gh repo list`.
 
 It works as a native tool call when Code Mode is off and through the Code Mode catalog when it is on, where programs use the file through the shell tool.
 
@@ -45,8 +47,9 @@ The reply method accepts credentials but never returns them. There is no credent
 
 ## Security details
 
-- Credentials are kept in the server plugin’s memory and written to `<tmp>/oc-hush-<pid>/<n>` (directory mode 700, file mode 600). The file is deleted when the credential expires, on `/hush-forget`, on plugin reload, and when OpenCode exits. If the process is killed, the next start removes the leftover directory. The plugin creates no conversation messages or form answers.
+- Temporary credentials are kept in the server plugin’s memory and written to `<tmp>/oc-hush-<pid>/<n>` (directory mode 700, file mode 600). The file is deleted when the credential expires, on `/hush-forget`, on plugin reload, and when OpenCode exits. If the process is killed, the next start removes the leftover directory. The plugin creates no conversation messages or form answers.
+- `src/env.ts` reads marked `.env` entries on startup, named requests and project shell calls. It saves only to Git-ignored, untracked files and restricts permissions to mode 600 on POSIX. Saved credentials outlive the session TTL.
 - The `execute.after` hook redacts every tool result before the model sees it: each live credential and its base64, hex, URL-encoded and reversed forms become `[redacted by Hush]`. This covers all tools, including the shell and Code Mode, and what OpenCode saves in the session. Credentials shorter than 8 characters are only matched exactly.
 - With `ttlMinutes: 0`, a credential is deleted after the first tool call whose input contains its file path, or after five minutes if never used.
-- The TUI reads the credential through a focused input whose text is invisible and renders only a mask (or the text, while Tab shows it). Nothing reaches the prompt or its history. Both dialogs start hidden every time, and the shown state is never stored.
+- The TUI reads the credential through a focused input whose text is invisible and renders only a mask. Nothing reaches the prompt or its history.
 - This protects the conversation boundary, not a compromised machine, malicious plugin, terminal recorder, HTTP proxy, debugger, or hostile process running as the user. JavaScript strings are garbage-collected, not securely zeroized. OpenCode’s authenticated client/server transport is trusted; use an encrypted connection for remote servers. Do not enable request-body capture on that transport.

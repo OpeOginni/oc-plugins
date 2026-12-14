@@ -1,0 +1,5 @@
+id = "oc-hush"
+name = "Hush"
+version = "0.2.0"
+contract = "1.15"
+description = "Approve temporary credentials or save them to the project's .env."

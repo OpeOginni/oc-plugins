@@ -43,6 +43,9 @@ export default Plugin.define({
     const Review = (props: { at: Target; item: Pending; close: () => void }) => {
       const [secret, setSecret] = createSignal('')
       const [busy, setBusy] = createSignal(false)
+      const [save, setSave] = createSignal(false)
+      const [name, setName] = createSignal(props.item.envName ?? '')
+      const [error, setError] = createSignal('')
       // The eye shows what was typed until it is clicked again. Each dialog starts hidden.
       const [shown, setShown] = createSignal(false)
       // Credentials are header values: printable ASCII without spaces.
@@ -54,7 +57,11 @@ export default Plugin.define({
       const reply = async (value?: string) => {
         setBusy(true)
         try {
-          const result = await rpc(props.at).reply({ id: props.item.id, secret: value }, call(props.at))
+          const result = await rpc(props.at).reply({ id: props.item.id, secret: value, saveAs: value && save() ? name().trim() : undefined }, call(props.at))
+          if (result.error) {
+            setBusy(false)
+            return setError(result.error)
+          }
           if (!result.accepted) ctx.toast.show({ title: 'This credential request has expired.' })
           props.close()
         } catch {
@@ -68,15 +75,24 @@ export default Plugin.define({
       }
       const muted = { opacity: 0.7 }
       return <ctx.ui.Dialog
-        title="Temporary Credential"
+        title="Credential request"
         footer={<>
           <ctx.ui.Button variant="ghost" disabled={busy()} onClick={() => void reply()}>Deny</ctx.ui.Button>
-          <ctx.ui.Button variant="contrast" busy={busy()} disabled={!secret().trim() || invalid()} onClick={approve}>Approve</ctx.ui.Button>
+          <ctx.ui.Button variant="contrast" busy={busy()} disabled={!secret().trim() || invalid()} onClick={approve}>{save() ? 'Save & approve' : 'Approve'}</ctx.ui.Button>
         </>}
       >
         {/* The app's field is 280px wide; this one spans the dialog, beside the eye button. */}
         <style>{'.oc-hush-field[data-component]{width:auto;flex:1;min-width:0}'}</style>
-        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '12px', 'padding-bottom': '16px' }}>
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '12px', 'padding-bottom': '16px' }}
+          ref={element => {
+            element.addEventListener('keydown', event => {
+              if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
+              event.preventDefault()
+              event.stopPropagation()
+              setSave(true)
+              approve()
+            }, true)
+          }}>
           <span style={muted}>{props.item.label}</span>
           <div style={{ display: 'flex', gap: '8px', 'align-items': 'center' }}>
             <ctx.ui.TextInput
@@ -99,7 +115,15 @@ export default Plugin.define({
               onClick={() => setShown(!shown())}
             />
           </div>
-          {invalid() && <span style={muted}>Credentials cannot contain spaces or line breaks.</span>}
+          {invalid() && <span style={muted}>Enter up to 8192 printable ASCII characters without spaces.</span>}
+          <label style={{ display: 'flex', gap: '8px', 'align-items': 'center', cursor: 'pointer' }}>
+            <input type="checkbox" checked={save()} onChange={event => { setSave(event.currentTarget.checked); setError('') }} />
+            Save to .env
+            {!save() && <span style={{ ...muted, 'overflow-wrap': 'anywhere' }}>{props.item.envName}</span>}
+          </label>
+          {save() && <ctx.ui.TextInput class="oc-hush-field" label="Environment variable" placeholder="API_KEY" value={name()}
+            onInput={text => { setName(text); setError('') }} onSubmit={approve} />}
+          {error() && <span role="alert">{error()}</span>}
         </div>
       </ctx.ui.Dialog>
     }

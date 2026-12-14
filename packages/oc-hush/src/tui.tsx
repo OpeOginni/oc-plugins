@@ -1,5 +1,5 @@
 import { Plugin } from '@opencode/plugin/tui'
-import type { InputRenderable } from '@opentui/core'
+import type { InputRenderable, KeyEvent } from '@opentui/core'
 import { createEffect, createSignal, on, Show } from 'solid-js'
 import { Hush, type Pending } from './rpc.js'
 
@@ -19,55 +19,61 @@ export default Plugin.define({
     // The request whose dialog is open, and a way to close it when the plugin goes away.
     let open: { id: string; close: () => void } | undefined
 
-    const reply = async (id: string, secret?: string) => {
-      try {
-        const result = await ctx.client.rpc(Hush).reply({ id, secret }, options())
-        if (!result.accepted) ctx.ui.toast.show({ title: 'oc-hush', message: 'This credential request has expired.', variant: 'warning' })
-      } catch { if (!controller.signal.aborted) report() }
-    }
-
     // Asks as soon as the agent does. Typing goes to a focused input whose text is invisible; the dialog draws a mask
     // from its length. Nothing reaches the prompt or its history. Enter approves; closing the dialog denies.
     const ask = (item: Pending) => {
-      let answered = false
-      // `send: false` only closes the dialog: the request keeps waiting and is asked again.
-      const answer = (secret?: string, send = true) => {
-        if (answered) return
-        answered = true
-        open = undefined
-        if (send) void reply(item.id, secret).then(refresh)
-      }
       const Dialog = () => {
         const [value, setValue] = createSignal('')
         const length = () => value().length
-        // Tab shows what was typed until it is pressed again. Each dialog starts hidden.
-        const [shown, setShown] = createSignal(false)
         const [error, setError] = createSignal('')
-        let field: InputRenderable | undefined
+        const [busy, setBusy] = createSignal(false)
+        let field: InputRenderable
+        let variable: InputRenderable
         // Credentials are header values: printable ASCII without spaces.
         const invalid = (value: string) => !/^[\x21-\x7e]*$/.test(value) || value.length > 8192
         const input = (text: string) => {
           setValue(text)
-          setError(invalid(text.trim()) ? 'Credentials cannot contain spaces or line breaks.' : '')
+          setError(invalid(text.trim()) ? 'Enter up to 8192 printable ASCII characters without spaces.' : '')
         }
-        const submit = () => {
-          const secret = (field?.value ?? '').trim()
-          if (!secret || invalid(secret)) return
-          answer(secret)
-          ctx.ui.dialog.clear()
+        const submit = async (saveAs?: string) => {
+          const secret = value().trim()
+          if (!secret || invalid(secret) || busy()) return
+          setBusy(true)
+          try {
+            const result = await ctx.client.rpc(Hush).reply({ id: item.id, secret, saveAs }, options())
+            if (result.error) return setError(result.error)
+            if (open?.id === item.id) open.close()
+            void refresh()
+          } catch { report() } finally { setBusy(false) }
         }
-        // Laid out like OpenCode's own dialogs: bold title with `esc` opposite, muted detail, field, key hints.
+        const save = () => {
+          const name = variable.value.trim()
+          if (name) return void submit(name)
+          variable.focus()
+          setError('Enter a variable name to save to .env.')
+        }
+        const onKeyDown = (key: KeyEvent) => {
+          if (key.name === 'tab') {
+            key.preventDefault()
+            if (field.focused) variable.focus()
+            else field.focus()
+          } else if (key.ctrl && key.name === 'return') {
+            key.preventDefault()
+            save()
+          }
+        }
         const Space = () => <box height={1} flexShrink={0} />
         return <box paddingLeft={2} paddingRight={2} paddingBottom={1}>
           <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
-            <text fg={ctx.theme.text.base}><b>Temporary Credential</b></text>
+            <text fg={ctx.theme.text.base}><b>Credential request</b></text>
             <text fg={ctx.theme.text.muted}>esc</text>
           </box>
           <Space />
-          <text fg={ctx.theme.text.muted} flexShrink={0}>{item.label}</text>
+          <text fg={ctx.theme.text.base} flexShrink={0}>{item.label}</text>
           <Space />
           {/* A field like OpenCode's own prompt: raised background behind a heavy bar, red while the value is invalid. */}
           <box
+            onMouseDown={() => field.focus()}
             flexDirection="row"
             flexShrink={0}
             border={['left']}
@@ -80,10 +86,7 @@ export default Plugin.define({
             paddingBottom={1}
             overflow="hidden"
           >
-            {/* One line of dots, or the text while shown, that fills the field and is clipped at its edge. While typing,
-                the input is one cell wide, so its cursor sits right after them; empty, it spans the row to show the
-                placeholder. */}
-            <Show when={length()}><text fg={ctx.theme.text.base} flexShrink={1} minWidth={0} wrapMode="none">{shown() ? value() : '•'.repeat(Math.min(length(), 200))}</text></Show>
+            <Show when={length()}><text fg={ctx.theme.text.base} flexShrink={1} minWidth={0} wrapMode="none">{'•'.repeat(Math.min(length(), 200))}</text></Show>
             <input
               ref={element => { field = element }}
               focused
@@ -97,25 +100,45 @@ export default Plugin.define({
               backgroundColor="transparent"
               focusedBackgroundColor="transparent"
               onInput={input}
-              onSubmit={submit}
-              onKeyDown={key => {
-                if (key.name !== 'tab') return
-                key.preventDefault()
-                setShown(!shown())
-              }}
+              onSubmit={() => void submit()}
+              onKeyDown={onKeyDown}
+            />
+          </box>
+          <Space />
+          <box flexDirection="row" gap={1} flexShrink={0} onMouseDown={() => variable.focus()}>
+            <text fg={ctx.theme.text.muted}>.env name (optional)</text>
+            <input
+              ref={element => { variable = element }}
+              value={item.envName ?? ''}
+              placeholder="API_KEY"
+              maxLength={80}
+              flexGrow={1}
+              minWidth={4}
+              placeholderColor={ctx.theme.text.muted}
+              textColor={ctx.theme.text.muted}
+              focusedTextColor={ctx.theme.text.base}
+              backgroundColor={ctx.theme.background.raised.high}
+              focusedBackgroundColor={ctx.theme.background.raised.high}
+              onInput={() => { if (!invalid(value().trim())) setError('') }}
+              onSubmit={() => void submit()}
+              onKeyDown={onKeyDown}
             />
           </box>
           <Show when={error()}><text fg={ctx.theme.text.feedback.error.base} flexShrink={0}>{error()}</text></Show>
           <Space />
-          <box flexDirection="row" gap={3} flexShrink={0}>
-            <text fg={ctx.theme.text.muted}><span style={{ fg: ctx.theme.text.base }}>enter</span> approve</text>
-            <text fg={ctx.theme.text.muted}><span style={{ fg: ctx.theme.text.base }}>esc</span> deny</text>
-            <text fg={ctx.theme.text.muted}><span style={{ fg: ctx.theme.text.base }}>tab</span> {shown() ? 'hide' : 'show'}</text>
+          <box flexDirection="row" gap={1} flexShrink={0} flexWrap="wrap">
+            <text onMouseDown={event => { if (!event.button) void submit() }} bg={ctx.theme.background.action.primary.focused} fg={ctx.theme.background.raised.high}><b> Use temporarily </b></text>
+            <text onMouseDown={event => { if (!event.button) save() }} bg={ctx.theme.background.raised.high} fg={ctx.theme.text.base}> Use &amp; save to .env </text>
+            <text onMouseDown={event => { if (!event.button) ctx.ui.dialog.clear() }} bg={ctx.theme.background.raised.high} fg={ctx.theme.text.base}> Deny </text>
           </box>
         </box>
       }
-      open = { id: item.id, close: () => { answer(undefined, false); ctx.ui.dialog.clear() } }
-      ctx.ui.dialog.show(Dialog, () => answer())
+      open = { id: item.id, close: () => { open = undefined; ctx.ui.dialog.clear() } }
+      ctx.ui.dialog.show(Dialog, () => {
+        if (open?.id !== item.id) return
+        open = undefined
+        void ctx.client.rpc(Hush).reply({ id: item.id }, options()).then(refresh, report)
+      })
     }
 
     const refresh = async () => {

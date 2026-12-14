@@ -1,0 +1,71 @@
+import { expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { projectEnv } from '../src/env.js'
+import { createHush } from '../src/hush.js'
+
+const input = { label: 'GitHub token', envName: 'GH_TOKEN', sessionID: 'test' }
+const secret = 'dummy#test=credential'
+
+function fixture() {
+  const cwd = mkdtempSync(join(tmpdir(), 'hush-test-'))
+  execFileSync('git', ['init', '-q'], { cwd })
+  writeFileSync(join(cwd, '.gitignore'), '.env\n')
+  const file = join(cwd, '.env')
+  writeFileSync(file, 'OTHER_KEY=existing')
+  return { cwd, file, [Symbol.dispose]: () => rmSync(cwd, { recursive: true, force: true }) }
+}
+
+test('only an explicit save persists, and a fresh instance can use and redact the edited name', async () => {
+  using dir = fixture()
+  const signal = new AbortController().signal
+  const hush = createHush(undefined, 0, projectEnv(dir.cwd))
+  const temporary = hush.request(input, signal)
+  const id = hush.pending('test')[0].id
+  hush.reply(id, secret)
+  expect(await temporary).toHaveProperty('file')
+  expect(hush.reply(id, secret, 'GH_TOKEN')).toEqual({ accepted: false })
+  expect(readFileSync(dir.file, 'utf8')).toBe('OTHER_KEY=existing')
+  const request = hush.request(input, signal)
+  const envName = 'CUSTOM_TOKEN'
+  hush.reply(hush.pending('test')[0].id, secret, envName)
+  expect(await request).toEqual({ envName })
+  hush.dispose()
+  expect(statSync(dir.file).mode & 0o777).toBe(0o600)
+  const project = projectEnv(dir.cwd)
+  const next = createHush(undefined, 0, project)
+  expect(next.redact(secret)).toBe('[redacted by Hush]')
+  expect(await next.request({ ...input, envName }, signal)).toEqual({ envName })
+  const env = {}
+  const command = 'printf %s "$CUSTOM_TOKEN"'
+  project.inject({ cwd: tmpdir(), command, env })
+  project.inject({ cwd: dir.cwd, command: 'printenv', env })
+  expect(env).toEqual({})
+  project.inject({ cwd: dir.cwd, command, env })
+  expect(env).toEqual({ CUSTOM_TOKEN: secret })
+  const output = execFileSync('/bin/sh', ['-c', command], { cwd: dir.cwd, env, encoding: 'utf8' })
+  expect(next.redact(output)).toBe('[redacted by Hush]')
+  next.dispose()
+})
+
+test('unsafe saves keep the request open without overwriting the file', async () => {
+  using dir = fixture()
+  const hush = createHush(undefined, 0, projectEnv(dir.cwd))
+  const request = hush.request(input, new AbortController().signal)
+  const id = hush.pending('test')[0].id
+  for (const name of ['OTHER_KEY', 'PATH', 'X\nOTHER_KEY', '']) {
+    expect(hush.reply(id, secret, name)).toHaveProperty('error')
+  }
+  execFileSync('git', ['add', '-f', '.env'], { cwd: dir.cwd })
+  expect(hush.reply(id, secret, 'GH_TOKEN')).toHaveProperty('error')
+  expect(readFileSync(dir.file, 'utf8')).toBe('OTHER_KEY=existing')
+  execFileSync('git', ['rm', '-q', '-f', '.env'], { cwd: dir.cwd })
+  symlinkSync('.gitignore', dir.file)
+  expect(hush.reply(id, secret, 'GH_TOKEN')).toHaveProperty('error')
+  expect(readFileSync(dir.file, 'utf8')).toBe('.env\n')
+  hush.reply(id)
+  await expect(request).rejects.toThrow('declined')
+  hush.dispose()
+})

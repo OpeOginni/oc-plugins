@@ -1,6 +1,7 @@
 import { Plugin } from '@opencode/plugin'
 import { z } from 'zod'
 import { createHush } from './hush.js'
+import { projectEnv } from './env.js'
 import { Hush, request } from './rpc.js'
 
 export default Plugin.define({
@@ -10,7 +11,9 @@ export default Plugin.define({
     if (typeof minutes !== 'number' || !(minutes >= 0 && minutes <= 1440)) throw new Error('oc-hush: ttlMinutes must be a number from 0 to 1440.')
     const lifetime = minutes ? `valid for ${minutes} minute${minutes === 1 ? '' : 's'}` : 'valid for one use'
     let registration: Awaited<ReturnType<typeof ctx.rpc.register<typeof Hush>>> | undefined
-    const hush = createHush(change => void registration?.events.emit('changed', change).catch(() => {}), minutes * 60_000)
+    const env = projectEnv(ctx.location.directory)
+    const hush = createHush(change => void registration?.events.emit('changed', change).catch(() => {}), minutes * 60_000, env)
+    await ctx.shell.hook('create.before', env.inject)
     // The session and its ancestors, so requests made by subagents surface in the session the user is looking at.
     const lineage = async (sessionID: string) => {
       const ids = [sessionID]
@@ -23,7 +26,7 @@ export default Plugin.define({
     }
     registration = await ctx.rpc.register(Hush, {
       pending: async input => hush.pending(input.sessionID),
-      reply: async input => hush.reply(input.id, input.secret),
+      reply: async input => hush.reply(input.id, input.secret, input.saveAs),
       forget: async input => hush.forget(input.sessionID),
     })
     // Every tool result passes through here before the model sees it, so a command that prints a credential, or an
@@ -45,11 +48,11 @@ export default Plugin.define({
         options: { namespace: 'hush' },
         description: [
           'Ask the user for a credential through a private prompt OpenCode shows them; wait for the result, and do not tell them to run a command. Never ask the user to paste a credential into chat.',
-          `Returns { file }: a private file holding the credential. Read it inside the command that needs it, e.g. GH_TOKEN="$(cat '<file>')" gh repo list, or curl -H "Authorization: Bearer $(cat '<file>')" <url>. Never print, copy, or move the file; command output is redacted anyway.`,
-          `The credential is ${lifetime}; request it again after that. Available in Code Mode and as a normal tool.`,
+          'Suggest envName. For a saved credential, returns { envName }; reference that exact variable in the project shell command, e.g. GH_TOKEN="$GH_TOKEN" gh repo list. Hush supplies it. Do not read .env.',
+          `Otherwise returns { file }, ${lifetime}. Use it inside the command, e.g. GH_TOKEN="$(cat '<file>')" gh repo list. Never print or copy credentials.`,
         ].join(' '),
         input: request,
-        output: z.object({ file: z.string() }),
+        output: z.union([z.object({ file: z.string() }), z.object({ envName: z.string() })]),
         execute: async (input, context) => {
           const output = await hush.request({ ...input, sessionID: context.sessionID }, context.signal, await lineage(context.sessionID))
           return { output, content: JSON.stringify(output) }

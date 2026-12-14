@@ -1,8 +1,10 @@
 import { Rpc } from '@opencode/plugin/rpc'
 import { z } from 'zod'
 
+const envName = z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/)
 export const request = z.object({
   label: z.string().min(1).max(80).describe('A short name for the credential, such as "GitHub token" or "Stripe API key". The user sees it when asked.'),
+  envName: envName.optional().describe('Suggest a credential variable such as GH_TOKEN or STRIPE_SECRET_KEY. Only the user can choose to save it.'),
 }).strict()
 
 export const pending = request.extend({ id: z.string(), sessionID: z.string() })
@@ -27,9 +29,10 @@ export const Hush = Rpc.define({
     reply: {
       input: z.object({
         id: z.string(),
+        saveAs: z.string().optional(),
         secret: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/).optional(),
       }).strict(),
-      output: z.object({ accepted: z.boolean() }),
+      output: z.object({ accepted: z.boolean(), error: z.string().optional() }),
     },
     forget: { input: session, output: z.object({ forgotten: z.number() }) },
   },

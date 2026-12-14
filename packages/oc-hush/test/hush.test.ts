@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createHush } from '../src/hush.js'
@@ -15,6 +16,7 @@ test('an approved credential is written to a private file and never returned', a
     const [item] = hush.pending('s')
     expect(hush.reply(item.id, secret)).toEqual({ accepted: true })
     const result = await requested
+    assert('file' in result)
     expect(Object.keys(result)).toEqual(['file'])
     expect(JSON.stringify(result)).not.toContain(secret)
     expect(readFileSync(result.file, 'utf8')).toBe(secret)
@@ -31,7 +33,9 @@ test('tool output is redacted while the credential lives', async () => {
   try {
     const requested = hush.request(input, new AbortController().signal)
     hush.reply(hush.pending('s')[0].id, secret)
-    const { file } = await requested
+    const result = await requested
+    assert('file' in result)
+    const { file } = result
     const printed = {
       content: [{ type: 'text', text: `token=${secret} b64=${Buffer.from(secret).toString('base64')} hex=${Buffer.from(secret).toString('hex')} rev=${[...secret].reverse().join('')}` }],
       metadata: { output: `export GH_TOKEN=${secret}` },
@@ -60,7 +64,9 @@ test('subagent requests surface in ancestor sessions, which can revoke them', as
     expect(changes).toEqual([{ sessionIDs: ['child', 'parent', 'root'], added: item }])
 
     hush.reply(item.id, 'test-only-secret')
-    const { file } = await requested
+    const result = await requested
+    assert('file' in result)
+    const { file } = result
     expect(changes.at(-1)).toEqual({ sessionIDs: ['child', 'parent', 'root'] })
     expect(JSON.stringify(changes)).not.toContain('test-only-secret')
     expect(hush.forget('sibling')).toEqual({ forgotten: 0 })
@@ -88,7 +94,9 @@ test('credentials expire after the configured time', async () => {
   try {
     const requested = hush.request(input, new AbortController().signal)
     hush.reply(hush.pending('s')[0].id, 'test-only-secret')
-    const { file } = await requested
+    const result = await requested
+    assert('file' in result)
+    const { file } = result
     expect(existsSync(file)).toBe(true)
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(existsSync(file)).toBe(false)
@@ -100,7 +108,9 @@ test('single-use credentials are deleted after the first tool call that reads th
   const hush = createHush(() => {}, 0)
   const requested = hush.request(input, new AbortController().signal)
   hush.reply(hush.pending('s')[0].id, 'test-only-secret')
-  const { file } = await requested
+  const result = await requested
+  assert('file' in result)
+  const { file } = result
   hush.used(JSON.stringify({ command: 'ls' }))
   expect(existsSync(file)).toBe(true)
   hush.used(JSON.stringify({ command: `TOKEN="$(cat '${file}')" gh auth status` }))

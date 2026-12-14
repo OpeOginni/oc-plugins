@@ -1,6 +1,6 @@
 {
   "name": "oc-hush",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Let OpenCode use credentials without putting them in the conversation.",
   "keywords": [
     "opencode",
@@ -29,6 +29,8 @@
   },
   "files": [
     "dist",
+    "rune",
+    "assets/tui-*.png",
     "README.md"
   ],
   "publishConfig": {

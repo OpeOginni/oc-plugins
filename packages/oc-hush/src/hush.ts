@@ -3,11 +3,12 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Changed, Pending } from './rpc.js'
+import type { projectEnv } from './env.js'
 
 // `lineage` is the requesting session followed by its ancestors, so a parent session can review and revoke what
 // its subagents requested.
 type Entry = { lineage: string[]; secret: string; timer: ReturnType<typeof setTimeout> }
-type Waiting = { info: Pending; lineage: string[]; finish: (secret?: string, why?: keyof typeof ended) => void }
+type Waiting = { info: Pending; lineage: string[]; finish: (secret?: string, why?: keyof typeof ended, envName?: string) => void }
 
 // What the agent is told when a request ends without a credential. Only a refusal by the user is final.
 const ended = {
@@ -39,7 +40,7 @@ const sweep = () => {
 }
 
 /** `ttlMs` is how long an approved credential is kept; 0 forgets it after its first use. */
-export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs = 15 * 60 * 1000) {
+export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs = 15 * 60 * 1000, env?: ReturnType<typeof projectEnv>) {
   const waiting = new Map<string, Waiting>()
   // Approved credentials by the path of their file.
   const entries = new Map<string, Entry>()
@@ -73,9 +74,10 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
   return {
     request(input: Omit<Pending, 'id'>, signal: AbortSignal, lineage = [input.sessionID]) {
       signal.throwIfAborted()
-      return new Promise<{ file: string }>((resolve, reject) => {
+      return new Promise<{ file: string } | { envName: string }>((resolve, reject) => {
+        if (input.envName && env?.refresh().has(input.envName)) return resolve({ envName: input.envName })
         const id = randomUUID()
-        const finish = (secret?: string, why: keyof typeof ended = 'denied') => {
+        const finish = (secret?: string, why: keyof typeof ended = 'denied', envName?: string) => {
           if (!waiting.delete(id)) return
           clearTimeout(timer)
           signal.removeEventListener('abort', cancel)
@@ -84,7 +86,9 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
             reject(new Error(ended[why]))
             return
           }
-          const file = write(secret)
+          if (envName) return resolve({ envName })
+          let file: string
+          try { file = write(secret) } catch { return reject(new Error('Could not create a temporary credential file.')) }
           // A single-use credential still expires if it is never used.
           const expiry = setTimeout(() => remove(file), ttlMs || 5 * 60 * 1000)
           expiry.unref?.()
@@ -94,7 +98,7 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
         const cancel = () => finish(undefined, 'interrupted')
         const timer = setTimeout(() => finish(undefined, 'expired'), 5 * 60 * 1000)
         timer.unref?.()
-        const info = { label: input.label, sessionID: input.sessionID, id }
+        const info = { ...input, id }
         waiting.set(id, { info, lineage, finish })
         signal.addEventListener('abort', cancel, { once: true })
         onChange({ sessionIDs: lineage, added: info })
@@ -103,15 +107,21 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
     pending(sessionID: string) {
       return [...waiting.values()].filter(item => item.lineage.includes(sessionID)).map(item => item.info)
     },
-    reply(id: string, secret?: string) {
+    reply(id: string, secret?: string, saveAs?: string) {
       const item = waiting.get(id)
       if (!item) return { accepted: false }
-      item.finish(secret)
+      if (saveAs !== undefined) {
+        if (!secret || !env) return { accepted: false, error: 'Cannot save this credential.' }
+        const error = env.save(saveAs, secret)
+        if (error) return { accepted: false, error }
+      }
+      item.finish(secret, undefined, saveAs)
       return { accepted: true }
     },
     /** Replaces every live credential, and its common encodings, in any string inside `value`. */
     redact<T>(value: T): T {
       const patterns = [...entries.values()].flatMap(entry => forms(entry.secret))
+      for (const secret of env?.saved.values() ?? []) patterns.push(...forms(secret))
       if (!patterns.length) return value
       const scrub = (item: unknown): unknown => {
         if (typeof item === 'string') return patterns.reduce((text, form) => text.split(form).join(REDACTED), item)
