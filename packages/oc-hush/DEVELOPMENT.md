@@ -1,11 +1,10 @@
 # Developing oc-hush
 
-An OpenCode V2 plugin with four parts:
+An OpenCode V2 plugin with three parts:
 
-- **Server** (`src/index.ts`, `src/hush.ts`): the agent tool, credential storage, output redaction and the RPC.
+- **Server** (`src/index.ts`, `src/hush.ts`, `src/env.ts`): the agent tool, credential storage, `.env` saving, output redaction and the RPC.
 - **TUI** (`src/tui.tsx`): the dialog and `/hush-forget` in the terminal.
-- **Desktop** (`src/gui.tsx`, published as `./gui-experimental`): the dialog, composer pill and `/hush-forget` in the desktop app. It uses the app’s experimental plugin GUI API and runs only in the desktop app, not on the web.
-- **Rune** (`rune/`): a standalone Psychoscript window plugin. Load it with `opencode-desktop --plugin-dir /absolute/path/to/oc-hush/rune`. It uses `Server.RpcAsync` against the server and directory of the routed session.
+- **Desktop** (`rune/`): a Psychoscript window plugin with the dialog, composer pill, notifications and `/hush-forget` in OpenCode Desktop. It uses `Server.RpcAsync` against the server and directory of the routed session.
 
 ## Commands
 
@@ -16,7 +15,11 @@ bun run build
 bun run publish:dry-run
 ```
 
-`bun run build` runs tsup for the server and TUI parts and Vite for `dist/gui-experimental.cjs`. `src/gui.tsx` compiles Solid for the DOM, so it has its own `tsconfig.gui.json`.
+`bun run build` runs tsup for the server and TUI parts. Check the Rune adapter with the 2.6.0 type files:
+
+```sh
+tsc --noEmit --allowJs --checkJs --strict --skipLibCheck --target es2022 --module commonjs --types node_modules/@opencode/plugin/gui-experimental/opencode.d.ts rune/init.js
+```
 
 ## Running it locally
 
@@ -30,7 +33,13 @@ opencode --standalone
 
 For another project, add this package’s absolute `dist` directory to `plugins` in its `opencode.jsonc`. Build before loading it.
 
-The desktop app loads plugin GUIs only from the global config (`~/.config/opencode/opencode.jsonc`), not from a project’s `opencode.jsonc`. Add the absolute `dist` path to the global `plugins` list and restart the app. Rebuilding while a request is waiting interrupts it.
+To load the desktop plugin from this checkout, run:
+
+```sh
+opencode-desktop --plugin-dir /absolute/path/to/oc-hush/rune
+```
+
+Desktop plugins loaded this way run without asking. Saving a file reloads the plugin in development builds, or in any build started with `--plugin-hot`.
 
 ## Agent tool
 
@@ -51,5 +60,5 @@ The reply method accepts credentials but never returns them. There is no credent
 - `src/env.ts` reads marked `.env` entries on startup, named requests and project shell calls. It saves only to Git-ignored, untracked files and restricts permissions to mode 600 on POSIX. Saved credentials outlive the session TTL.
 - The `execute.after` hook redacts every tool result before the model sees it: each live credential and its base64, hex, URL-encoded and reversed forms become `[redacted by Hush]`. This covers all tools, including the shell and Code Mode, and what OpenCode saves in the session. Credentials shorter than 8 characters are only matched exactly.
 - With `ttlMinutes: 0`, a credential is deleted after the first tool call whose input contains its file path, or after five minutes if never used.
-- The TUI reads the credential through a focused input whose text is invisible and renders only a mask. Nothing reaches the prompt or its history.
+- The TUI reads the credential through a focused input whose text is invisible and renders only a mask. The desktop field is a secure field. Nothing reaches the prompt or its history.
 - This protects the conversation boundary, not a compromised machine, malicious plugin, terminal recorder, HTTP proxy, debugger, or hostile process running as the user. JavaScript strings are garbage-collected, not securely zeroized. OpenCode’s authenticated client/server transport is trusted; use an encrypted connection for remote servers. Do not enable request-body capture on that transport.

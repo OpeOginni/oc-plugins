@@ -1,6 +1,6 @@
 {
   "name": "oc-hush",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Let OpenCode use credentials without putting them in the conversation.",
   "keywords": [
     "opencode",
@@ -24,8 +24,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./tui": "./dist/tui.js",
-    "./rpc": "./dist/rpc.js",
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./rpc": "./dist/rpc.js"
   },
   "files": [
     "dist",
@@ -38,16 +37,16 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsup && vite build",
+    "build": "tsup",
     "prepack": "bun run build",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.gui.json",
+    "check": "tsc --noEmit",
     "test": "bun test test/*.test.ts",
     "prepublishOnly": "bun run check && bun run test",
     "publish:dry-run": "bun publish --dry-run",
     "release": "bun publish"
   },
   "dependencies": {
-    "@opencode/plugin": "2.2.6",
+    "@opencode/plugin": "2.6.0",
     "zod": "4.1.8"
   },
   "peerDependencies": {
@@ -65,8 +64,6 @@
     "babel-preset-solid": "^1.9.12",
     "solid-js": "1.9.15",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.0",
-    "vite": "7.3.7",
-    "vite-plugin-solid": "2.11.10"
+    "typescript": "^5.9.0"
   }
 }

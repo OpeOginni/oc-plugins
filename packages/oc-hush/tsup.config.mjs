@@ -38,7 +38,7 @@ export default defineConfig({
       version: pkg.version,
       type: 'module',
       main: './index.js',
-      exports: { '.': './index.js', './tui': './tui.js', './rpc': './rpc.js', './gui-experimental': './gui-experimental.cjs' },
+      exports: { '.': './index.js', './tui': './tui.js', './rpc': './rpc.js' },
       dependencies: pkg.dependencies,
       peerDependencies: pkg.peerDependencies,
     }, null, 2)}\n`)

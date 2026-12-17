@@ -33,7 +33,7 @@ export default Plugin.define({
         const invalid = (value: string) => !/^[\x21-\x7e]*$/.test(value) || value.length > 8192
         const input = (text: string) => {
           setValue(text)
-          setError(invalid(text.trim()) ? 'Enter up to 8192 printable ASCII characters without spaces.' : '')
+          setError(invalid(text.trim()) ? 'Credentials cannot contain spaces or line breaks.' : '')
         }
         const submit = async (saveAs?: string) => {
           const secret = value().trim()
@@ -78,7 +78,7 @@ export default Plugin.define({
             flexShrink={0}
             border={['left']}
             customBorderChars={bar}
-            borderColor={error() ? ctx.theme.text.feedback.error.base : ctx.theme.background.action.primary.focused}
+            borderColor={invalid(value().trim()) ? ctx.theme.text.feedback.error.base : ctx.theme.background.action.primary.focused}
             backgroundColor={ctx.theme.background.raised.high}
             paddingLeft={1}
             paddingRight={1}
@@ -110,7 +110,7 @@ export default Plugin.define({
             <input
               ref={element => { variable = element }}
               value={item.envName ?? ''}
-              placeholder="API_KEY"
+              placeholder="e.g. API_KEY"
               maxLength={80}
               flexGrow={1}
               minWidth={4}

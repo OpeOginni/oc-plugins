@@ -1,5 +1,12 @@
 # oc-hush
 
+## 0.3.0
+
+### Minor Changes
+
+- Replace the Electron desktop dialog with an OpenCode Desktop (Rune) plugin. Install it by copying the `rune` folder; see the README.
+- Target OpenCode 2.6.0 and plugin contract 1.21. The Rune adapter requests the `server-write` capability.
+
 ## 0.2.0
 
 ### Minor Changes
