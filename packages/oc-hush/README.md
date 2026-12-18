@@ -24,29 +24,40 @@ Just work as usual. When a command needs a credential, the agent asks through Hu
 Use Hush to get my GitHub token, then run gh repo list with it.
 ```
 
-A **Credential request** dialog names what the agent needs. Paste or type the credential there, never in chat.
+Hush opens a dialog with the name of the requested credential. Paste or type it there, never in chat.
 
 **In the TUI**
 
 - The credential shows as dots and stays out of the prompt and its history.
-- Click **Use temporarily**, **Use & save to .env**, or **Deny**. **Enter** approves temporarily and **Esc** denies. **Ctrl+Enter** saves and approves on terminals that distinguish it from Enter.
-- The optional `.env` name below the credential is editable. Click it or press Tab to change it. Editing the name alone doesn't save anything.
+- Press **Enter** to use temporarily or **Esc** to deny. **Cmd+Enter** on macOS or **Ctrl+Enter** elsewhere saves and uses the credential. You can click anywhere on each button, including its shortcut.
+- Press **Tab** to edit the variable name. Editing the name alone doesn't save anything.
 
-![Credential request in the TUI](assets/tui-request.png)
+```text
+Test API key                                        Esc
+Hush keeps this credential out of chat.
+
+┃ Paste or type a credential
+
+.env variable TEST_API_KEY                   Tab to edit
+
+ Enter Use           ⌘Enter Save & use          Esc Deny
+```
 
 **In OpenCode Desktop**
 
 - The credential goes into a masked field.
-- Check **Save to .env** to edit the suggested name, then click **Save & approve**. **Cmd+Enter** or **Ctrl+Enter** also saves and approves.
+- Check **Save to .env** to edit the variable name, then click **Save & use**. **Cmd+Enter** or **Ctrl+Enter** also saves and approves.
 - **Deny** refuses. Closing the dialog leaves a request pill above the composer. Click it to reopen the request.
 
 If the agent asks in a session you are not looking at, a toast lets you jump to it, and you get a system notification while OpenCode is in the background. Requests from subagents show up in the session you are watching.
 
 ### Saved credentials
 
-Hush appends a plaintext entry such as `GH_TOKEN='…' # oc-hush` to `.env` in the OpenCode location directory. The file must be ignored by Git and untracked. Hush won't overwrite a variable. If saving fails, you can still use the credential temporarily.
+Hush defaults to `.env`. Ask for a different file in your prompt, for example, “Use Hush for my Stripe API key and save it to `.env.dev`.” The filename is fixed for each request. If it's wrong, deny the request and ask again with the filename you want.
 
-Hush recognizes its marked entries across restarts. When a project shell command references a saved variable, Hush supplies it, for example `GH_TOKEN="$GH_TOKEN" gh repo list`. Other sessions in the same project can use it too. Delete the entry from `.env` to stop reuse. Saved entries have no Hush expiration, and `/hush-forget` only clears temporary credentials and pending requests.
+Hush appends a plaintext entry such as `GH_TOKEN='…' # oc-hush` to the chosen file in the OpenCode location directory. Use `.env` or a name like `.env.dev.local`. The file must be ignored by Git and untracked. Hush won't overwrite a variable. Use distinct variable names across files so shell commands can identify the right credential. If saving fails, you can still use the credential temporarily.
+
+Hush recognizes its marked entries across restarts. When a project shell command references a saved variable, Hush supplies it, for example `GH_TOKEN="$GH_TOKEN" gh repo list`. Other sessions in the same project can use it too. Delete the entry from its file to stop reuse. Saved entries have no Hush expiration, and `/hush-forget` only clears temporary credentials and pending requests.
 
 ## Options
 
@@ -55,7 +66,7 @@ Hush recognizes its marked entries across restarts. When a project shell command
 ```
 
 - `ttlMinutes`: how long Hush keeps a temporary credential. Default `15`, maximum `1440`. `0` forgets it after the first command that uses it.
-- `allowSave`: set `false` to turn off saving to `.env`. The save action and the `.env` name field are hidden, a suggested name is ignored, and Hush neither reads nor writes `.env`, so saved entries are not reused. Default `true`.
+- `allowSave`: set `false` to hide the save controls and prevent Hush from reading or writing any environment files. Default `true`.
 
 ## How it keeps your credential safe
 

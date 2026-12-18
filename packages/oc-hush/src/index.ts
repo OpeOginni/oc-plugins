@@ -29,7 +29,7 @@ export default Plugin.define({
     }
     registration = await ctx.rpc.register(Hush, {
       pending: async input => hush.pending(input.sessionID),
-      reply: async input => hush.reply(input.id, input.secret, input.saveAs),
+      reply: async input => hush.reply(input.id, input.secret, input.saveAs, input.envFile),
       forget: async input => hush.forget(input.sessionID),
     })
     // Every tool result passes through here before the model sees it, so a command that prints a credential, or an
@@ -51,7 +51,7 @@ export default Plugin.define({
         options: { namespace: 'hush' },
         description: [
           'Ask the user for a credential through a private prompt OpenCode shows them; wait for the result, and do not tell them to run a command. Never ask the user to paste a credential into chat.',
-          ...(env ? ['Suggest envName. For a saved credential, returns { envName }; reference that exact variable in the project shell command, e.g. GH_TOKEN="$GH_TOKEN" gh repo list. Hush supplies it. Do not read .env.'] : []),
+          ...(env ? ['Suggest envName. Omit envFile unless the user requests a specific .env file like .env.dev. For a saved credential, returns { envName }; reference that exact variable in the project shell command, e.g. GH_TOKEN="$GH_TOKEN" gh repo list. Hush supplies it. Do not read credential files.'] : []),
           `Otherwise returns { file }, ${lifetime}. Use it inside the command, e.g. GH_TOKEN="$(cat '<file>')" gh repo list. Never print or copy credentials.`,
         ].join(' '),
         input: request,

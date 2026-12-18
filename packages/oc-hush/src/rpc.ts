@@ -5,6 +5,7 @@ const envName = z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/)
 export const request = z.object({
   label: z.string().min(1).max(80).describe('A short name for the credential, such as "GitHub token" or "Stripe API key". The user sees it when asked.'),
   envName: envName.optional().describe('Suggest a credential variable such as GH_TOKEN or STRIPE_SECRET_KEY. Only the user can choose to save it.'),
+  envFile: z.string().max(80).optional().describe('Defaults to .env. Only suggest another filename like .env.dev if the user requests it. No directory paths.'),
 }).strict()
 
 // `saveable` is false when the project turned saving off, so clients hide the save controls.
@@ -31,6 +32,7 @@ export const Hush = Rpc.define({
       input: z.object({
         id: z.string(),
         saveAs: z.string().optional(),
+        envFile: z.string().optional(),
         secret: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/).optional(),
       }).strict(),
       output: z.object({ accepted: z.boolean(), error: z.string().optional() }),

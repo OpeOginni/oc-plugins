@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Changed, Pending } from './rpc.js'
-import type { projectEnv } from './env.js'
+import { envFilename, type projectEnv } from './env.js'
 
 // `lineage` is the requesting session followed by its ancestors, so a parent session can review and revoke what
 // its subagents requested.
@@ -75,7 +75,8 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
     request(input: Omit<Pending, 'id' | 'saveable'>, signal: AbortSignal, lineage = [input.sessionID]) {
       signal.throwIfAborted()
       return new Promise<{ file: string } | { envName: string }>((resolve, reject) => {
-        if (input.envName && env?.refresh().has(input.envName)) return resolve({ envName: input.envName })
+        if (env && input.envFile !== undefined && !envFilename.test(input.envFile)) throw new Error('Use .env or a filename like .env.dev in the project root.')
+        if (input.envName && env?.has(input.envName, input.envFile)) return resolve({ envName: input.envName })
         const id = randomUUID()
         const finish = (secret?: string, why: keyof typeof ended = 'denied', envName?: string) => {
           if (!waiting.delete(id)) return
@@ -99,7 +100,7 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
         const timer = setTimeout(() => finish(undefined, 'expired'), 5 * 60 * 1000)
         timer.unref?.()
         // Without a project .env (allowSave: false), a suggested name means nothing, so it is not offered.
-        const info = { ...input, envName: env ? input.envName : undefined, id, saveable: !!env }
+        const info = { ...input, envName: env ? input.envName : undefined, envFile: env ? input.envFile ?? '.env' : undefined, id, saveable: !!env }
         waiting.set(id, { info, lineage, finish })
         signal.addEventListener('abort', cancel, { once: true })
         onChange({ sessionIDs: lineage, added: info })
@@ -108,13 +109,14 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
     pending(sessionID: string) {
       return [...waiting.values()].filter(item => item.lineage.includes(sessionID)).map(item => item.info)
     },
-    reply(id: string, secret?: string, saveAs?: string) {
+    reply(id: string, secret?: string, saveAs?: string, envFile?: string) {
       const item = waiting.get(id)
       if (!item) return { accepted: false }
       if (saveAs !== undefined) {
         if (!env) return { accepted: false, error: 'Saving to .env is turned off for this project.' }
         if (!secret) return { accepted: false, error: 'Cannot save this credential.' }
-        const error = env.save(saveAs, secret)
+        if (envFile !== undefined && envFile !== item.info.envFile) return { accepted: false, error: 'Deny this request and ask for a different file.' }
+        const error = env.save(saveAs, secret, item.info.envFile)
         if (error) return { accepted: false, error }
       }
       item.finish(secret, undefined, saveAs)
@@ -123,7 +125,7 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
     /** Replaces every live credential, and its common encodings, in any string inside `value`. */
     redact<T>(value: T): T {
       const patterns = [...entries.values()].flatMap(entry => forms(entry.secret))
-      for (const secret of env?.saved.values() ?? []) patterns.push(...forms(secret))
+      for (const secret of env?.secrets() ?? []) patterns.push(...forms(secret))
       if (!patterns.length) return value
       const scrub = (item: unknown): unknown => {
         if (typeof item === 'string') return patterns.reduce((text, form) => text.split(form).join(REDACTED), item)

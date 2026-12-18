@@ -16,7 +16,7 @@ module.exports = plugin.defineWindow(ctx => {
   let generation = 0
   /** @type {Session | null | undefined} */
   let session
-  /** @type {{ id: string, label: string, envName?: string, saveable?: boolean } | undefined} */
+  /** @type {{ id: string, label: string, envName?: string, envFile?: string, saveable?: boolean } | undefined} */
   let pending
 
   /** @param {Session} target @param {string} method @param {object} input */
@@ -82,7 +82,7 @@ module.exports = plugin.defineWindow(ctx => {
     busy = true
     changed.Fire()
     try {
-      const input = approve ? { id, secret: value, ...(save ? { saveAs: name.Text().trim() } : {}) } : { id }
+      const input = approve ? { id, secret: value, ...(save ? { saveAs: name.Text().trim(), envFile: pending.envFile } : {}) } : { id }
       const result = await rpc(session, 'reply', input)
       if (pending?.id !== id) return
       if (result.error) {
@@ -107,6 +107,7 @@ module.exports = plugin.defineWindow(ctx => {
   ctx.AddDialog({
     id: 'request',
     title: 'Credential request',
+    radius: 12,
     onDismiss: reset,
     render: view => {
       if (!pending) return null
@@ -114,22 +115,37 @@ module.exports = plugin.defineWindow(ctx => {
         if (event.mod && saveable()) save = true
         return reply(true)
       })
-      return ui.col({ w: 'full', pad: 16, gap: 12 }, [
-        ui.text(pending.label),
-        ui.field({ editor: secret, secure: true, placeholder: 'Credential', onSubmit: submit }),
-        ...(saveable() ? [ui.checkbox({
-          text: 'Save to .env', checked: save, disabled: busy, description: save ? undefined : pending.envName,
-          onChange: view.Handler(event => {
-            save = !!event.checked
-            error = ''
-            changed.Fire()
+      return ui.col({ w: 'full' }, [
+        ui.dialogHeader({
+          title: pending.label, wrapTitle: true, description: 'Hush keeps this credential out of chat.',
+        }),
+        ui.col({ w: 'full', px: 16, pb: 12, gap: 8 }, [
+          ui.field({
+            w: 'full', size: 'large', icon: 'lock', label: 'Credential', placeholder: 'Paste or type a credential',
+            editor: secret, secure: true, disabled: busy, onSubmit: submit,
           }),
-        })] : []),
-        ...(save && saveable() ? [ui.field({ editor: name, placeholder: 'API_KEY', onSubmit: submit })] : []),
-        ...(error ? [ui.text(error, { color: 'status-danger' })] : []),
-        ui.row({ gap: 8, justify: 'end' }, [
-          ui.button({ text: 'Deny', variant: 'ghost', disabled: busy, onPress: view.Handler(() => reply(false)) }),
-          ui.button({ text: save ? 'Save & approve' : 'Approve', variant: 'contrast', disabled: busy, onPress: view.Handler(() => reply(true)) }),
+          saveable() && ui.row({ w: 'full', align: 'center', gap: 12 }, [
+            ui.checkbox({
+              text: `Save to ${pending.envFile ?? '.env'}`, checked: save, disabled: busy,
+              onChange: view.Handler(event => {
+                save = !!event.checked
+                error = ''
+                changed.Fire()
+              }),
+            }),
+            save && ui.field({
+              grow: 1, minW: 0, shrink: true, mono: true, editor: name, label: 'Variable name',
+              placeholder: 'API_KEY', disabled: busy, onSubmit: submit,
+            }),
+          ]),
+          error ? ui.text(error, { color: 'status-danger', wrap: true }) : null,
+          ui.row({ w: 'full', gap: 8, justify: 'end' }, [
+            ui.button({ text: 'Deny', variant: 'ghost', disabled: busy, onPress: view.Handler(() => reply(false)) }),
+            ui.button({
+              text: save ? 'Save & use' : 'Use temporarily', variant: 'contrast',
+              disabled: busy, onPress: view.Handler(() => reply(true)),
+            }),
+          ]),
         ]),
       ])
     },

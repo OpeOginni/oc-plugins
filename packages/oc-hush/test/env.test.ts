@@ -50,13 +50,47 @@ test('only an explicit save persists, and a fresh instance can use and redact th
   next.dispose()
 })
 
+test('the request fixes the destination and reuse is scoped to that filename', async () => {
+  using dir = fixture()
+  writeFileSync(join(dir.cwd, '.gitignore'), '.env\n.env.dev\n.env.local\n')
+  const signal = new AbortController().signal
+  const hush = createHush(undefined, 0, projectEnv(dir.cwd))
+  for (const envFile of ['../.env', '.env/../.env', '.gitignore', '']) {
+    await expect(hush.request({ ...input, envFile }, signal)).rejects.toThrow('project root')
+  }
+  const pending = hush.request({ ...input, envFile: '.env.dev' }, signal)
+  const [item] = hush.pending('test')
+  expect(item.envFile).toBe('.env.dev')
+  expect(hush.reply(item.id, secret, input.envName, '.env.local')).toHaveProperty('error')
+  expect(hush.reply(item.id, secret, input.envName)).toEqual({ accepted: true })
+  expect(await pending).toEqual({ envName: input.envName })
+  expect(readFileSync(dir.file, 'utf8')).toBe('OTHER_KEY=existing')
+  expect(readFileSync(join(dir.cwd, '.env.dev'), 'utf8')).toContain(secret)
+  hush.dispose()
+  const project = projectEnv(dir.cwd)
+  const next = createHush(undefined, 0, project)
+  expect(next.redact(secret)).toBe('[redacted by Hush]')
+  expect(await next.request({ ...input, envFile: '.env.dev' }, signal)).toEqual({ envName: input.envName })
+  const env = {}
+  project.inject({ command: 'echo "$GH_TOKEN"', cwd: dir.cwd, env })
+  expect(env).toEqual({ GH_TOKEN: secret })
+  const defaultRequest = next.request(input, signal)
+  const [fallback] = next.pending('test')
+  expect(fallback.envFile).toBe('.env')
+  expect(next.reply(fallback.id, secret, input.envName)).toHaveProperty('error')
+  next.reply(fallback.id)
+  await expect(defaultRequest).rejects.toThrow('declined')
+  next.dispose()
+})
+
 test('without a project env, the suggested name is dropped and saves are refused', async () => {
   using dir = fixture()
   const hush = createHush(undefined, 0)
-  const request = hush.request(input, new AbortController().signal)
+  const request = hush.request({ ...input, envFile: '.env.dev' }, new AbortController().signal)
   const [pending] = hush.pending('test')
   expect(pending.saveable).toBe(false)
   expect(pending.envName).toBeUndefined()
+  expect(pending.envFile).toBeUndefined()
   expect(hush.reply(pending.id, secret, 'GH_TOKEN')).toEqual({ accepted: false, error: 'Saving to .env is turned off for this project.' })
   expect(hush.pending('test')).toHaveLength(1)
   hush.reply(pending.id, secret)

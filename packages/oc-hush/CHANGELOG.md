@@ -1,5 +1,34 @@
 # oc-hush
 
+## 0.4.1
+
+### Patch Changes
+
+- Restore the compact, single-row layout in both credential dialogs. You can edit the variable name. To change the filename, deny the request and ask again with the file you want.
+
+## 0.4.0
+
+### Minor Changes
+
+- Choose where to save credentials in the TUI and desktop app. Hush defaults to `.env`. Ask for a file like `.env.dev` in your prompt or edit the filename before saving.
+- Save only to Git-ignored, untracked `.env` or `.env.*` files in the project root. Hush rejects duplicate variable names across files so shell commands use the intended credential.
+- Group each TUI shortcut and label into one clickable button. The input bar follows the active theme.
+
+## 0.3.4
+
+### Patch Changes
+
+- Reduce the gap above the desktop dialog buttons when there is no validation error.
+- Shorten the TUI actions to **Use**, **Save & use**, and **Deny**. Click **Esc** in the top right or **Deny** in the footer to decline the request.
+
+## 0.3.3
+
+### Patch Changes
+
+- Update the desktop credential dialog with a full-width masked field and clearer temporary and save actions.
+- Show keyboard shortcuts beside clickable TUI actions. Enter uses the credential temporarily, Cmd+Enter or Ctrl+Enter saves it to `.env`, and Esc denies the request.
+- Show an error when the TUI credential field is empty.
+
 ## 0.3.2
 
 ### Patch Changes
