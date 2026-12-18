@@ -11,7 +11,7 @@ test('an approved credential is written to a private file and never returned', a
   const secret = 'ghp_testOnlySecretValue123'
   try {
     const requested = hush.request(input, new AbortController().signal)
-    expect(hush.pending('s')).toEqual([{ label: 'GitHub token', sessionID: 's', id: expect.any(String) }])
+    expect(hush.pending('s')).toEqual([{ label: 'GitHub token', sessionID: 's', id: expect.any(String), saveable: false }])
     expect(hush.pending('other')).toEqual([])
     const [item] = hush.pending('s')
     expect(hush.reply(item.id, secret)).toEqual({ accepted: true })

@@ -23,6 +23,8 @@ export default Plugin.define({
     // from its length. Nothing reaches the prompt or its history. Enter approves; closing the dialog denies.
     const ask = (item: Pending) => {
       const Dialog = () => {
+        // Older servers don't send `saveable`; treat those as saveable.
+        const saveable = item.saveable !== false
         const [value, setValue] = createSignal('')
         const length = () => value().length
         const [error, setError] = createSignal('')
@@ -53,11 +55,11 @@ export default Plugin.define({
           setError('Enter a variable name to save to .env.')
         }
         const onKeyDown = (key: KeyEvent) => {
-          if (key.name === 'tab') {
+          if (key.name === 'tab' && saveable) {
             key.preventDefault()
             if (field.focused) variable.focus()
             else field.focus()
-          } else if (key.ctrl && key.name === 'return') {
+          } else if (key.ctrl && key.name === 'return' && saveable) {
             key.preventDefault()
             save()
           }
@@ -104,31 +106,35 @@ export default Plugin.define({
               onKeyDown={onKeyDown}
             />
           </box>
-          <Space />
-          <box flexDirection="row" gap={1} flexShrink={0} onMouseDown={() => variable.focus()}>
-            <text fg={ctx.theme.text.muted}>.env name (optional)</text>
-            <input
-              ref={element => { variable = element }}
-              value={item.envName ?? ''}
-              placeholder="e.g. API_KEY"
-              maxLength={80}
-              flexGrow={1}
-              minWidth={4}
-              placeholderColor={ctx.theme.text.muted}
-              textColor={ctx.theme.text.muted}
-              focusedTextColor={ctx.theme.text.base}
-              backgroundColor={ctx.theme.background.raised.high}
-              focusedBackgroundColor={ctx.theme.background.raised.high}
-              onInput={() => { if (!invalid(value().trim())) setError('') }}
-              onSubmit={() => void submit()}
-              onKeyDown={onKeyDown}
-            />
-          </box>
+          <Show when={saveable}>
+            <Space />
+            <box flexDirection="row" gap={1} flexShrink={0} onMouseDown={() => variable.focus()}>
+              <text fg={ctx.theme.text.muted}>.env name (optional)</text>
+              <input
+                ref={element => { variable = element }}
+                value={item.envName ?? ''}
+                placeholder="e.g. API_KEY"
+                maxLength={80}
+                flexGrow={1}
+                minWidth={4}
+                placeholderColor={ctx.theme.text.muted}
+                textColor={ctx.theme.text.muted}
+                focusedTextColor={ctx.theme.text.base}
+                backgroundColor={ctx.theme.background.raised.high}
+                focusedBackgroundColor={ctx.theme.background.raised.high}
+                onInput={() => { if (!invalid(value().trim())) setError('') }}
+                onSubmit={() => void submit()}
+                onKeyDown={onKeyDown}
+              />
+            </box>
+          </Show>
           <Show when={error()}><text fg={ctx.theme.text.feedback.error.base} flexShrink={0}>{error()}</text></Show>
           <Space />
           <box flexDirection="row" gap={1} flexShrink={0} flexWrap="wrap">
             <text onMouseDown={event => { if (!event.button) void submit() }} bg={ctx.theme.background.action.primary.focused} fg={ctx.theme.background.raised.high}><b> Use temporarily </b></text>
-            <text onMouseDown={event => { if (!event.button) save() }} bg={ctx.theme.background.raised.high} fg={ctx.theme.text.base}> Use &amp; save to .env </text>
+            <Show when={saveable}>
+              <text onMouseDown={event => { if (!event.button) save() }} bg={ctx.theme.background.raised.high} fg={ctx.theme.text.base}> Use &amp; save to .env </text>
+            </Show>
             <text onMouseDown={event => { if (!event.button) ctx.ui.dialog.clear() }} bg={ctx.theme.background.raised.high} fg={ctx.theme.text.base}> Deny </text>
           </box>
         </box>

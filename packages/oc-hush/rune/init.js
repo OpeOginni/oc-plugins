@@ -16,7 +16,7 @@ module.exports = plugin.defineWindow(ctx => {
   let generation = 0
   /** @type {Session | null | undefined} */
   let session
-  /** @type {{ id: string, label: string, envName?: string } | undefined} */
+  /** @type {{ id: string, label: string, envName?: string, saveable?: boolean } | undefined} */
   let pending
 
   /** @param {Session} target @param {string} method @param {object} input */
@@ -27,6 +27,9 @@ module.exports = plugin.defineWindow(ctx => {
     if (!response.ok) throw new Error('Hush RPC failed')
     return response.json.output
   }
+
+  // Older servers don't send `saveable`; treat those as saveable.
+  const saveable = () => pending?.saveable !== false
 
   function reset() {
     secret.SetText('')
@@ -108,21 +111,21 @@ module.exports = plugin.defineWindow(ctx => {
     render: view => {
       if (!pending) return null
       const submit = view.Handler(event => {
-        if (event.mod) save = true
+        if (event.mod && saveable()) save = true
         return reply(true)
       })
       return ui.col({ w: 'full', pad: 16, gap: 12 }, [
         ui.text(pending.label),
         ui.field({ editor: secret, secure: true, placeholder: 'Credential', onSubmit: submit }),
-        ui.checkbox({
+        ...(saveable() ? [ui.checkbox({
           text: 'Save to .env', checked: save, disabled: busy, description: save ? undefined : pending.envName,
           onChange: view.Handler(event => {
             save = !!event.checked
             error = ''
             changed.Fire()
           }),
-        }),
-        ...(save ? [ui.field({ editor: name, placeholder: 'API_KEY', onSubmit: submit })] : []),
+        })] : []),
+        ...(save && saveable() ? [ui.field({ editor: name, placeholder: 'API_KEY', onSubmit: submit })] : []),
         ...(error ? [ui.text(error, { color: 'status-danger' })] : []),
         ui.row({ gap: 8, justify: 'end' }, [
           ui.button({ text: 'Deny', variant: 'ghost', disabled: busy, onPress: view.Handler(() => reply(false)) }),

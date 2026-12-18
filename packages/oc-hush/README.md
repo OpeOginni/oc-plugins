@@ -14,17 +14,7 @@ Works in the OpenCode TUI and OpenCode Desktop. Requires OpenCode 2.6.0 or newer
 opencode plugin add oc-hush
 ```
 
-Restart OpenCode after installing.
-
-### OpenCode Desktop
-
-The desktop dialog is a Rune plugin folder. Copy the `rune` folder from the installed package (`node_modules/oc-hush/rune`) into Rune's plugin directory as `oc-hush`:
-
-- macOS: `~/Library/Application Support/rune-opencode/plugins/oc-hush/`
-- Windows: `%APPDATA%\rune-opencode\plugins\oc-hush\`
-- Linux: `$XDG_DATA_HOME/rune-opencode/plugins/oc-hush/` (normally `~/.local/share/rune-opencode/plugins/oc-hush/`)
-
-Start the desktop app and approve the plugin when it asks. It requests the `server-write` capability, which sends your reply to the server.
+Restart OpenCode after installing. This sets up both the TUI and OpenCode Desktop. In the desktop app, approve the plugin when it asks. It requests the `server-write` capability, which sends your reply to the server.
 
 ## Usage
 
@@ -61,10 +51,11 @@ Hush recognizes its marked entries across restarts. When a project shell command
 ## Options
 
 ```jsonc
-{ "plugins": [{ "package": "oc-hush", "options": { "ttlMinutes": 15 } }] }
+{ "plugins": [{ "package": "oc-hush", "options": { "ttlMinutes": 15, "allowSave": true } }] }
 ```
 
 - `ttlMinutes`: how long Hush keeps a temporary credential. Default `15`, maximum `1440`. `0` forgets it after the first command that uses it.
+- `allowSave`: set `false` to turn off saving to `.env`. The save action and the `.env` name field are hidden, a suggested name is ignored, and Hush neither reads nor writes `.env`, so saved entries are not reused. Default `true`.
 
 ## How it keeps your credential safe
 

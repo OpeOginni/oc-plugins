@@ -50,6 +50,21 @@ test('only an explicit save persists, and a fresh instance can use and redact th
   next.dispose()
 })
 
+test('without a project env, the suggested name is dropped and saves are refused', async () => {
+  using dir = fixture()
+  const hush = createHush(undefined, 0)
+  const request = hush.request(input, new AbortController().signal)
+  const [pending] = hush.pending('test')
+  expect(pending.saveable).toBe(false)
+  expect(pending.envName).toBeUndefined()
+  expect(hush.reply(pending.id, secret, 'GH_TOKEN')).toEqual({ accepted: false, error: 'Saving to .env is turned off for this project.' })
+  expect(hush.pending('test')).toHaveLength(1)
+  hush.reply(pending.id, secret)
+  expect(await request).toHaveProperty('file')
+  expect(readFileSync(dir.file, 'utf8')).toBe('OTHER_KEY=existing')
+  hush.dispose()
+})
+
 test('unsafe saves keep the request open without overwriting the file', async () => {
   using dir = fixture()
   const hush = createHush(undefined, 0, projectEnv(dir.cwd))

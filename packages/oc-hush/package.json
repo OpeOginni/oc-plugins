@@ -1,6 +1,6 @@
 {
   "name": "oc-hush",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Let OpenCode use credentials without putting them in the conversation.",
   "keywords": [
     "opencode",
@@ -24,7 +24,8 @@
   "exports": {
     ".": "./dist/index.js",
     "./tui": "./dist/tui.js",
-    "./rpc": "./dist/rpc.js"
+    "./rpc": "./dist/rpc.js",
+    "./gui-experimental": "./rune/plugin.toml"
   },
   "files": [
     "dist",

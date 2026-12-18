@@ -7,7 +7,8 @@ export const request = z.object({
   envName: envName.optional().describe('Suggest a credential variable such as GH_TOKEN or STRIPE_SECRET_KEY. Only the user can choose to save it.'),
 }).strict()
 
-export const pending = request.extend({ id: z.string(), sessionID: z.string() })
+// `saveable` is false when the project turned saving off, so clients hide the save controls.
+export const pending = request.extend({ id: z.string(), sessionID: z.string(), saveable: z.boolean() })
 export type Pending = z.infer<typeof pending>
 
 const session = z.object({ sessionID: z.string().min(1) }).strict()

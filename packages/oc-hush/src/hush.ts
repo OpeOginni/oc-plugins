@@ -72,7 +72,7 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
   }
 
   return {
-    request(input: Omit<Pending, 'id'>, signal: AbortSignal, lineage = [input.sessionID]) {
+    request(input: Omit<Pending, 'id' | 'saveable'>, signal: AbortSignal, lineage = [input.sessionID]) {
       signal.throwIfAborted()
       return new Promise<{ file: string } | { envName: string }>((resolve, reject) => {
         if (input.envName && env?.refresh().has(input.envName)) return resolve({ envName: input.envName })
@@ -98,7 +98,8 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
         const cancel = () => finish(undefined, 'interrupted')
         const timer = setTimeout(() => finish(undefined, 'expired'), 5 * 60 * 1000)
         timer.unref?.()
-        const info = { ...input, id }
+        // Without a project .env (allowSave: false), a suggested name means nothing, so it is not offered.
+        const info = { ...input, envName: env ? input.envName : undefined, id, saveable: !!env }
         waiting.set(id, { info, lineage, finish })
         signal.addEventListener('abort', cancel, { once: true })
         onChange({ sessionIDs: lineage, added: info })
@@ -111,7 +112,8 @@ export function createHush(onChange: (change: Changed) => void = () => {}, ttlMs
       const item = waiting.get(id)
       if (!item) return { accepted: false }
       if (saveAs !== undefined) {
-        if (!secret || !env) return { accepted: false, error: 'Cannot save this credential.' }
+        if (!env) return { accepted: false, error: 'Saving to .env is turned off for this project.' }
+        if (!secret) return { accepted: false, error: 'Cannot save this credential.' }
         const error = env.save(saveAs, secret)
         if (error) return { accepted: false, error }
       }

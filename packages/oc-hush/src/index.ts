@@ -9,11 +9,14 @@ export default Plugin.define({
   async setup(ctx) {
     const minutes = ctx.options.ttlMinutes ?? 15
     if (typeof minutes !== 'number' || !(minutes >= 0 && minutes <= 1440)) throw new Error('oc-hush: ttlMinutes must be a number from 0 to 1440.')
+    const allowSave = ctx.options.allowSave ?? true
+    if (typeof allowSave !== 'boolean') throw new Error('oc-hush: allowSave must be true or false.')
     const lifetime = minutes ? `valid for ${minutes} minute${minutes === 1 ? '' : 's'}` : 'valid for one use'
     let registration: Awaited<ReturnType<typeof ctx.rpc.register<typeof Hush>>> | undefined
-    const env = projectEnv(ctx.location.directory)
+    // With allowSave: false the project's .env is never read or written, so no saved credential is reused.
+    const env = allowSave ? projectEnv(ctx.location.directory) : undefined
     const hush = createHush(change => void registration?.events.emit('changed', change).catch(() => {}), minutes * 60_000, env)
-    await ctx.shell.hook('create.before', env.inject)
+    if (env) await ctx.shell.hook('create.before', env.inject)
     // The session and its ancestors, so requests made by subagents surface in the session the user is looking at.
     const lineage = async (sessionID: string) => {
       const ids = [sessionID]
@@ -48,7 +51,7 @@ export default Plugin.define({
         options: { namespace: 'hush' },
         description: [
           'Ask the user for a credential through a private prompt OpenCode shows them; wait for the result, and do not tell them to run a command. Never ask the user to paste a credential into chat.',
-          'Suggest envName. For a saved credential, returns { envName }; reference that exact variable in the project shell command, e.g. GH_TOKEN="$GH_TOKEN" gh repo list. Hush supplies it. Do not read .env.',
+          ...(env ? ['Suggest envName. For a saved credential, returns { envName }; reference that exact variable in the project shell command, e.g. GH_TOKEN="$GH_TOKEN" gh repo list. Hush supplies it. Do not read .env.'] : []),
           `Otherwise returns { file }, ${lifetime}. Use it inside the command, e.g. GH_TOKEN="$(cat '<file>')" gh repo list. Never print or copy credentials.`,
         ].join(' '),
         input: request,

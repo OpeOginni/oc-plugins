@@ -44,6 +44,7 @@ Desktop plugins loaded this way run without asking. Saving a file reloads the pl
 ## Agent tool
 
 - `hush_request_secret` takes `{ label, envName? }`. The name is a suggestion. The private UI reply alone can include `saveAs`. A temporary approval returns `{ file }` for use inside a command such as `GH_TOKEN="$(cat <file>)" gh repo list`.
+- With `allowSave: false`, `envName` is dropped from pending requests, which report `saveable: false`, and saves are refused.
 - A save or a match for an existing Hush entry returns `{ envName }`. The `create.before` shell hook supplies the credential to commands referencing that variable in the location directory or its descendants. Use `GH_TOKEN="$GH_TOKEN" gh repo list`.
 
 It works as a native tool call when Code Mode is off and through the Code Mode catalog when it is on, where programs use the file through the shell tool.
