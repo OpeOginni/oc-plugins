@@ -1,7 +1,7 @@
 {
   "name": "oc-ping",
-  "version": "0.0.3",
-  "description": "OpenCode V2 iMessage notifications and permission/question replies powered by Photon.",
+  "version": "0.0.4",
+  "description": "Work in progress: iMessage notifications and replies for OpenCode, powered by Photon.",
   "keywords": [
     "opencode",
     "opencode-plugin",

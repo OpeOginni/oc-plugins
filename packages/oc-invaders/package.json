@@ -1,6 +1,6 @@
 {
   "name": "oc-invaders",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Play TUI Invaders inside OpenCode while your agent works.",
   "keywords": [
     "opencode",

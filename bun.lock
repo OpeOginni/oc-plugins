@@ -12,7 +12,7 @@
     },
     "packages/oc-auto-perms": {
       "name": "oc-auto-perms",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@opencode/plugin": "2.2.6",
         "@typesafe-ai/sdk": "^0.6.0",
@@ -50,7 +50,7 @@
     },
     "packages/oc-invaders": {
       "name": "oc-invaders",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@opencode/plugin": "2.2.6",
         "tui-invaders": "^0.3.0",
@@ -74,7 +74,7 @@
     },
     "packages/oc-ping": {
       "name": "oc-ping",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "dependencies": {
         "@opencode/client": "2.2.6",
         "@opencode/plugin": "2.2.6",
