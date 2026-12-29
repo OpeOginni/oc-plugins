@@ -1,6 +1,6 @@
 import { Plugin } from '@opencode/plugin/tui'
 import type { InputRenderable, KeyEvent } from '@opentui/core'
-import { createEffect, createSignal, on, Show } from 'solid-js'
+import { createEffect, createSignal, For, on, Show } from 'solid-js'
 import { Hush, type Pending } from './rpc.js'
 
 // OpenCode's prompt bar: only the left side is drawn, as a heavy vertical line.
@@ -23,21 +23,21 @@ export default Plugin.define({
     // from its length. Nothing reaches the prompt or its history. Enter approves; closing the dialog denies.
     const ask = (item: Pending) => {
       const Dialog = () => {
-        // Older servers don't send `saveable`; treat those as saveable.
-        const saveable = item.saveable !== false
+        // Servers before 0.5 don't send `keep`; hide the choice.
+        const choices = item.keep ?? []
+        const [keep, setKeep] = createSignal(choices[0])
         const [value, setValue] = createSignal('')
         const length = () => value().length
         const [error, setError] = createSignal('')
         const [busy, setBusy] = createSignal(false)
         let field: InputRenderable
-        let variable: InputRenderable
         // Credentials are header values: printable ASCII without spaces.
         const invalid = (value: string) => !/^[\x21-\x7e]*$/.test(value) || value.length > 8192
         const input = (text: string) => {
           setValue(text)
           setError(invalid(text.trim()) ? 'Credentials cannot contain spaces or line breaks.' : '')
         }
-        const submit = async (saveAs?: string) => {
+        const submit = async () => {
           const secret = value().trim()
           if (busy() || invalid(secret)) return
           if (!secret) {
@@ -46,27 +46,16 @@ export default Plugin.define({
           }
           setBusy(true)
           try {
-            const result = await ctx.client.rpc(Hush).reply({ id: item.id, secret, ...(saveAs ? { saveAs, envFile: item.envFile } : {}) }, options())
-            if (result.error) return setError(result.error)
+            await ctx.client.rpc(Hush).reply({ id: item.id, secret, keep: keep() }, options())
             if (open?.id === item.id) open.close()
             void refresh()
           } catch { report() } finally { setBusy(false) }
         }
-        const save = () => {
-          const name = variable.value.trim()
-          if (name) return void submit(name)
-          variable.focus()
-          setError('Enter a variable name to save the credential.')
-        }
+        const cycle = (step: number) => setKeep(choices[(choices.indexOf(keep()) + step + choices.length) % choices.length])
         const onKeyDown = (key: KeyEvent) => {
-          if (key.name === 'tab' && saveable) {
-            key.preventDefault()
-            if (field.focused) variable.focus()
-            else field.focus()
-          } else if ((key.super || key.ctrl) && key.name === 'return') {
-            key.preventDefault()
-            if (saveable) save()
-          }
+          if (key.name !== 'tab') return
+          key.preventDefault()
+          cycle(key.shift ? -1 : 1)
         }
         const Space = () => <box height={1} flexShrink={0} />
         const deny = () => ctx.ui.dialog.clear()
@@ -128,36 +117,37 @@ export default Plugin.define({
               onKeyDown={onKeyDown}
             />
           </box>
-          <Show when={saveable}>
+          <Show when={choices.length > 1}>
             <Space />
-            <box flexDirection="row" gap={1} flexShrink={0} onMouseDown={() => variable.focus()}>
-              <text fg={ctx.theme.text.muted} maxWidth="50%">{item.envFile ?? '.env'} variable</text>
-              <input
-                ref={element => { variable = element }}
-                value={item.envName ?? ''}
-                placeholder="e.g. API_KEY"
-                maxLength={80}
-                flexGrow={1}
-                minWidth={4}
-                placeholderColor={ctx.theme.text.muted}
-                textColor={ctx.theme.text.base}
-                focusedTextColor={ctx.theme.text.base}
-                backgroundColor={ctx.theme.background.raised.high}
-                focusedBackgroundColor={ctx.theme.background.raised.max}
-                onInput={() => { if (!invalid(value().trim())) setError('') }}
-                onSubmit={() => void submit()}
-                onKeyDown={onKeyDown}
-              />
-              <text fg={ctx.theme.text.muted}>Tab to edit</text>
+            <box flexDirection="row" alignItems="flex-start" columnGap={2} flexShrink={0} flexWrap="wrap">
+              <text fg={ctx.theme.text.base} flexShrink={0}>Keep for</text>
+              <box flexDirection="row" flexShrink={0}>
+                <For each={choices}>{choice => {
+                  const [hover, setHover] = createSignal(false)
+                  const picked = () => keep() === choice
+                  return <box
+                    flexShrink={0}
+                    onMouseOver={() => setHover(true)}
+                    onMouseOut={() => setHover(false)}
+                    onMouseDown={event => {
+                      if (event.button === 0) setKeep(choice)
+                    }}
+                  >
+                    <text selectable={false} fg={picked() || hover() ? ctx.theme.text.base : ctx.theme.text.muted}>
+                      {'  '}<Show when={picked()} fallback={choice}><b>{choice}</b></Show>{'  '}
+                    </text>
+                    {/* Drawn at the top of its row, so it sits right under the text. */}
+                    <text selectable={false} fg={picked() ? ctx.theme.hue.interactive[400] : ctx.theme.background.raised.max}>{'▔'.repeat(choice.length + 4)}</text>
+                  </box>
+                }}</For>
+              </box>
+              <box marginLeft="auto"><Action shortcut="Tab" run={() => cycle(1)} /></box>
             </box>
           </Show>
           <Show when={error()}><text fg={ctx.theme.text.feedback.error.base} flexShrink={0}>{error()}</text></Show>
           <Space />
           <box flexDirection="row" gap={1} justifyContent="space-between" flexShrink={0} flexWrap="wrap">
             <Action shortcut="Enter" label="Use" run={() => void submit()} />
-            <Show when={saveable}>
-              <Action shortcut={process.platform === 'darwin' ? '⌘Enter' : 'Ctrl+Enter'} label="Save & use" run={save} />
-            </Show>
             <Action shortcut="Esc" label="Deny" run={deny} />
           </box>
         </box>

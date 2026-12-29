@@ -1,6 +1,6 @@
 id = "oc-hush"
 name = "Hush"
-version = "0.4.1"
+version = "0.5.0"
 contract = "1.21"
 capabilities = ["server-write"]
-description = "Approve temporary credentials or save them to the project's .env."
+description = "Give your agent credentials without putting them in chat."

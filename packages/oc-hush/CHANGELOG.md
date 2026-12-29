@@ -1,5 +1,12 @@
 # oc-hush
 
+## 0.5.0
+
+### Minor Changes
+
+- Choose how long Hush keeps a credential when you enter it: 15 minutes, 1 hour or 1 day. `ttlMinutes` sets the default. Hush now keeps it for that long even when OpenCode unloads an idle project, and still deletes it when OpenCode exits.
+- Remove saving to `.env`, along with the `allowSave` option and the agent's `envName` and `envFile` suggestions. Ask the agent to save a credential to `.env` instead. Entries Hush already saved stay in your files, but Hush no longer supplies them to commands or redacts them.
+
 ## 0.4.1
 
 ### Patch Changes

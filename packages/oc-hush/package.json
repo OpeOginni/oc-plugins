@@ -1,6 +1,6 @@
 {
   "name": "oc-hush",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Let OpenCode use credentials without putting them in the conversation.",
   "keywords": [
     "opencode",

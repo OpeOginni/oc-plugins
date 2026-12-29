@@ -8,15 +8,14 @@ module.exports = plugin.defineWindow(ctx => {
   const toast = ctx.GetService('Toast')
   const notifications = ctx.GetService('Notifications')
   const secret = ctx.CreateEditor()
-  const name = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
-  let save = false
+  let keep = ''
   let busy = false
   let error = ''
   let generation = 0
   /** @type {Session | null | undefined} */
   let session
-  /** @type {{ id: string, label: string, envName?: string, envFile?: string, saveable?: boolean } | undefined} */
+  /** @type {{ id: string, label: string, keep?: string[] } | undefined} */
   let pending
 
   /** @param {Session} target @param {string} method @param {object} input */
@@ -28,13 +27,11 @@ module.exports = plugin.defineWindow(ctx => {
     return response.json.output
   }
 
-  // Older servers don't send `saveable`; treat those as saveable.
-  const saveable = () => pending?.saveable !== false
-
   function reset() {
     secret.SetText('')
-    name.SetText('')
-    save = busy = false
+    // Servers before 0.5 don't send `keep`; hide the choice.
+    keep = pending?.keep?.[0] ?? ''
+    busy = false
     error = ''
     changed.Fire()
   }
@@ -42,7 +39,6 @@ module.exports = plugin.defineWindow(ctx => {
   function open() {
     if (!pending) return
     reset()
-    name.SetText(pending.envName ?? '')
     dialog.Open('request')
     secret.Focus()
   }
@@ -82,13 +78,9 @@ module.exports = plugin.defineWindow(ctx => {
     busy = true
     changed.Fire()
     try {
-      const input = approve ? { id, secret: value, ...(save ? { saveAs: name.Text().trim(), envFile: pending.envFile } : {}) } : { id }
+      const input = approve ? { id, secret: value, ...(keep ? { keep } : {}) } : { id }
       const result = await rpc(session, 'reply', input)
       if (pending?.id !== id) return
-      if (result.error) {
-        error = result.error
-        return
-      }
       if (!result.accepted) toast.Info('This credential request has expired.')
       dialog.Close()
       pending = undefined
@@ -111,39 +103,32 @@ module.exports = plugin.defineWindow(ctx => {
     onDismiss: reset,
     render: view => {
       if (!pending) return null
-      const submit = view.Handler(event => {
-        if (event.mod && saveable()) save = true
-        return reply(true)
-      })
+      const choices = pending.keep ?? []
+      const submit = view.Handler(() => reply(true))
       return ui.col({ w: 'full' }, [
         ui.dialogHeader({
           title: pending.label, wrapTitle: true, description: 'Hush keeps this credential out of chat.',
         }),
-        ui.col({ w: 'full', px: 16, pb: 12, gap: 8 }, [
+        ui.col({ w: 'full', px: 16, pb: 12, gap: 12 }, [
           ui.field({
             w: 'full', size: 'large', icon: 'lock', label: 'Credential', placeholder: 'Paste or type a credential',
             editor: secret, secure: true, disabled: busy, onSubmit: submit,
           }),
-          saveable() && ui.row({ w: 'full', align: 'center', gap: 12 }, [
-            ui.checkbox({
-              text: `Save to ${pending.envFile ?? '.env'}`, checked: save, disabled: busy,
-              onChange: view.Handler(event => {
-                save = !!event.checked
-                error = ''
+          choices.length > 1 && ui.row({ w: 'full', align: 'center', gap: 4 }, [
+            ui.text('Keep for', { color: 'text-weak' }),
+            ...choices.map(choice => ui.button({
+              text: choice, size: 'small', variant: keep === choice ? 'neutral' : 'ghost-muted', pressed: keep === choice, disabled: busy,
+              onPress: view.Handler(() => {
+                keep = choice
                 changed.Fire()
               }),
-            }),
-            save && ui.field({
-              grow: 1, minW: 0, shrink: true, mono: true, editor: name, label: 'Variable name',
-              placeholder: 'API_KEY', disabled: busy, onSubmit: submit,
-            }),
+            })),
           ]),
           error ? ui.text(error, { color: 'status-danger', wrap: true }) : null,
           ui.row({ w: 'full', gap: 8, justify: 'end' }, [
             ui.button({ text: 'Deny', variant: 'ghost', disabled: busy, onPress: view.Handler(() => reply(false)) }),
             ui.button({
-              text: save ? 'Save & use' : 'Use temporarily', variant: 'contrast',
-              disabled: busy, onPress: view.Handler(() => reply(true)),
+              text: 'Use', variant: 'contrast', disabled: busy, onPress: submit,
             }),
           ]),
         ]),

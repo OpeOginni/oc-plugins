@@ -4,7 +4,7 @@
 
 Credentials your agent can use without reading them.
 
-When a command needs an API key or token, Hush asks for it in a private prompt. Use it temporarily or save it to the project's `.env`. The tool returns a temporary file path or a variable name, never the credential.
+When a command needs an API key or token, Hush asks for it in a private prompt and you choose how long to keep it: 15 minutes, 1 hour or 1 day. The agent gets the path of a temporary file, never the credential.
 
 Works in the OpenCode TUI and OpenCode Desktop. Requires OpenCode 2.6.0 or newer.
 
@@ -29,8 +29,8 @@ Hush opens a dialog with the name of the requested credential. Paste or type it 
 **In the TUI**
 
 - The credential shows as dots and stays out of the prompt and its history.
-- Press **Enter** to use temporarily or **Esc** to deny. **Cmd+Enter** on macOS or **Ctrl+Enter** elsewhere saves and uses the credential. You can click anywhere on each button, including its shortcut.
-- Press **Tab** to edit the variable name. Editing the name alone doesn't save anything.
+- Press **Tab** to change how long Hush keeps it, or click a time.
+- Press **Enter** to use it or **Esc** to deny.
 
 ```text
 Test API key                                        Esc
@@ -38,44 +38,46 @@ Hush keeps this credential out of chat.
 
 ┃ Paste or type a credential
 
-.env variable TEST_API_KEY                   Tab to edit
+Keep for    15 min    1 hour    1 day          Tab
+          ▔▔▔▔▔▔▔▔▔▔
 
- Enter Use           ⌘Enter Save & use          Esc Deny
+ Enter Use                                     Esc Deny
 ```
 
 **In OpenCode Desktop**
 
 - The credential goes into a masked field.
-- Check **Save to .env** to edit the variable name, then click **Save & use**. **Cmd+Enter** or **Ctrl+Enter** also saves and approves.
+- Pick how long to keep it, then click **Use** or press **Enter**.
 - **Deny** refuses. Closing the dialog leaves a request pill above the composer. Click it to reopen the request.
 
 If the agent asks in a session you are not looking at, a toast lets you jump to it, and you get a system notification while OpenCode is in the background. Requests from subagents show up in the session you are watching.
 
-### Saved credentials
+### Saving to `.env`
 
-Hush defaults to `.env`. Ask for a different file in your prompt, for example, “Use Hush for my Stripe API key and save it to `.env.dev`.” The filename is fixed for each request. If it's wrong, deny the request and ask again with the filename you want.
+Hush doesn't write to your project. If you want the credential in a file, ask for it:
 
-Hush appends a plaintext entry such as `GH_TOKEN='…' # oc-hush` to the chosen file in the OpenCode location directory. Use `.env` or a name like `.env.dev.local`. The file must be ignored by Git and untracked. Hush won't overwrite a variable. Use distinct variable names across files so shell commands can identify the right credential. If saving fails, you can still use the credential temporarily.
+```
+Use Hush to get my Stripe API key and save it to .env as STRIPE_API_KEY.
+```
 
-Hush recognizes its marked entries across restarts. When a project shell command references a saved variable, Hush supplies it, for example `GH_TOKEN="$GH_TOKEN" gh repo list`. Other sessions in the same project can use it too. Delete the entry from its file to stop reuse. Saved entries have no Hush expiration, and `/hush-forget` only clears temporary credentials and pending requests.
+The agent copies it from the temporary file without printing it. From then on it is an ordinary `.env` entry: Hush stops redacting it once the time you picked is up.
 
 ## Options
 
 ```jsonc
-{ "plugins": [{ "package": "oc-hush", "options": { "ttlMinutes": 15, "allowSave": true } }] }
+{ "plugins": [{ "package": "oc-hush", "options": { "ttlMinutes": 15 } }] }
 ```
 
-- `ttlMinutes`: how long Hush keeps a temporary credential. Default `15`, maximum `1440`. `0` forgets it after the first command that uses it.
-- `allowSave`: set `false` to hide the save controls and prevent Hush from reading or writing any environment files. Default `true`.
+- `ttlMinutes`: the time selected when the dialog opens. Default `15`, maximum `1440`. The dialog also offers 1 hour and 1 day when they are longer. `0` forgets the credential after the first command that uses it.
 
 ## How it keeps your credential safe
 
 - **You never paste it into chat.** It goes into Hush’s own dialog, which starts hidden every time.
 - **Output is scrubbed.** Hush replaces recognized credentials and common encodings with `[redacted by Hush]` in tool output.
-- **Temporary files expire.** Hush deletes them after 15 minutes (or your `ttlMinutes`), on `/hush-forget`, and when OpenCode exits. Unanswered requests expire after five minutes.
+- **Temporary files expire.** Hush deletes them when the time you picked is up, on `/hush-forget`, and when OpenCode exits, even if you picked 1 day. Unanswered requests expire after five minutes.
 
 > [!NOTE]
-> Commands run with your permissions and can read both temporary files and `.env`. Redaction can't catch every transformation, such as printing a credential in pieces. Other tools that load `.env` can also access saved values.
+> Commands run with your permissions and can read the temporary file until it expires. Redaction can't catch every transformation, such as printing a credential in pieces.
 
 Hush protects your credential from the agent and the conversation. It does not protect against malware, other plugins or programs running on your machine.
 
