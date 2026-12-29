@@ -1,57 +1,22 @@
 # oc-plugins
 
-OpenCode V2 plugins by [Ope Oginni](https://github.com/OpeOginni), developed in
-one monorepo and released as independent npm packages.
+Plugins for [OpenCode](https://opencode.ai), by [Ope Oginni](https://github.com/OpeOginni).
 
-## Plugins
-
-| Package | Description |
+| Plugin | What it does |
 | --- | --- |
-| [`oc-auto-perms`](./packages/oc-auto-perms) | Universal intent-aware permissions powered by TypeSafe AI's Jev model |
-| [`oc-hush`](./packages/oc-hush) | Credentials your agent can use without reading them |
-| [`oc-ping`](./packages/oc-ping) | **WIP** — iMessage notifications and remote replies powered by Photon |
-| [`oc-invaders`](./packages/oc-invaders) | **WIP** — Play TUI Invaders while an OpenCode agent works |
+| [oc-hush](./packages/oc-hush) | Lets your agent use API keys and tokens without reading them. |
+| [oc-auto-perms](./packages/oc-auto-perms) | Checks tool calls against rules you write in plain English, using TypeSafe AI's Jev model. |
+| [oc-ping](./packages/oc-ping) | Texts you on iMessage when your agent finishes or needs you, and lets you reply. Work in progress. |
+| [oc-invaders](./packages/oc-invaders) | Lets you play TUI Invaders while your agent works. Work in progress. |
 
-## Development
-
-Install dependencies and run every package's checks:
+## Install
 
 ```sh
-bun install
-bun run check
-bun test
-bun run build
+opencode plugin add oc-hush
 ```
 
-Run a command for one plugin:
+Swap in the plugin you want, then restart OpenCode. Each plugin's README covers its setup and options.
 
-```sh
-bun run --filter oc-ping test
-bun run --filter oc-ping build
-```
+## Contributing
 
-Each plugin keeps its own local OpenCode example. To test `oc-ping`, enter its
-workspace, copy the example, build it, and start an isolated OpenCode instance:
-
-```sh
-cd packages/oc-ping
-cp opencode.example.jsonc opencode.jsonc
-bun run build
-opencode2 --standalone
-```
-
-## Releases
-
-Packages are independently versioned with [Changesets](https://github.com/changesets/changesets):
-
-```sh
-bun run changeset
-bun run version-packages
-bun run release
-```
-
-Before publishing, test the package contents with:
-
-```sh
-bun run pack:dry-run
-```
+See [DEVELOPMENT.md](./DEVELOPMENT.md).
