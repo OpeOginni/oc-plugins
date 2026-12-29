@@ -24,6 +24,10 @@ bun run build
 opencode --standalone
 ```
 
+The example loads the plugin from `./dist`, so build again after each change.
+
+`oc-invaders` stays on OpenTUI 0.5 for development until `tui-invaders` moves to a newer version.
+
 ## Release
 
 Plugins are versioned separately with [Changesets](https://github.com/changesets/changesets).

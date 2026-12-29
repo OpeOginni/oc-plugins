@@ -1,160 +1,78 @@
 # oc-ping
 
-An OpenCode V2 plugin that sends iMessage notifications through
-[Photon](https://photon.codes/) when an agent finishes, needs permission, or
-asks a question. You can reply from Messages to resolve requests remotely.
+Get an iMessage when your [OpenCode](https://opencode.ai) agent finishes, needs permission or asks a question. Reply from Messages and it carries on.
 
-Requires OpenCode 2.2.6 or newer. Settings changes sync between TUIs through plugin RPC events without periodic polling.
+Messages are sent through [Photon](https://photon.codes/). Requires OpenCode 2.2.6 or newer. This plugin is a work in progress.
 
 ## Setup
 
-### 1. Add Photon credentials
+1. Create a project in the [Photon dashboard](https://app.photon.codes/). You may also need to add your number under **Users** and send a first message to the project's **Texts on** number. See [Photon's iMessage guide](https://photon.codes/docs/spectrum-ts/providers/imessage/connection-and-routing).
+2. Set these in `.env` or in the OpenCode server's environment:
 
-Create a project in the [Photon dashboard](https://app.photon.codes/) and export
-your recipient, project ID, and project secret:
+   ```sh
+   OC_PING_RECIPIENT="+15551234567"
+   SPECTRUM_PROJECT_ID="your-project-id"
+   SPECTRUM_PROJECT_SECRET="your-project-secret"
+   ```
 
-```sh
-export OC_PING_RECIPIENT="+15551234567"
-export SPECTRUM_PROJECT_ID="your-project-id"
-export SPECTRUM_PROJECT_SECRET="your-project-secret"
-```
+3. Add the plugin and restart OpenCode's background service:
 
-These variables must be available to the OpenCode server process. If its
-background service is already running, restart it after updating the environment:
+   ```sh
+   opencode plugin add oc-ping
+   opencode service restart
+   ```
 
-```sh
-opencode2 service restart
-```
+## Use
 
-Photon Free and Pro projects may require adding the recipient in the project's
-**Users** tab and sending an initial message to its **Texts on** number. See
-[Photon's iMessage setup guide](https://photon.codes/docs/spectrum-ts/providers/imessage/connection-and-routing).
+By default you get a message when a task that ran for 30 minutes or more finishes, or when a request has waited 3 minutes for you. **Away mode** skips both waits.
 
-### 2. Add the plugin
+| Command | What it does |
+| --- | --- |
+| `/ping` | Change the timers or Away mode |
+| `/ping-away` or `<leader>p` | Turn Away mode on or off |
 
-Add `oc-ping` to your OpenCode configuration:
+The footer shows `PING ON` in Away mode, `PING OFF` when the timers apply, and `PING ERR` if the plugin can't be reached.
+
+## Reply from Messages
+
+Use iMessage's **Reply** on the notification. Other messages are ignored.
+
+**Permissions:** reply `allow` for once, `always` to save it, or `deny`.
+
+**Questions**
+
+- Reply with the option's number or name, or type your answer. Separate several options with commas.
+- Reply `yes` or `no` to a yes/no question.
+- For several questions, put one answer on each line. Use `-` to skip an optional one.
+- Reply `/cancel` to cancel.
+
+You can reply for 24 hours. Questions that need a browser have to be answered in OpenCode.
+
+## Options
 
 ```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    {
-      "package": "oc-ping",
-      "options": {
-        "events": ["result", "permission", "question"],
-        "replies": true,
-        "requestDelayMinutes": 3,
-        "completionMinMinutes": 30
-      }
-    }
-  ]
-}
+{ "plugins": [{ "package": "oc-ping", "options": { "completionMinMinutes": 10 } }] }
 ```
 
-## Usage
-
-Run `/ping` to edit notification timers or toggle Away mode.
-
-| Control | Action |
-| --- | --- |
-| `/ping` | Open notification settings |
-| `/ping-away` | Toggle Away mode |
-| `<leader>p` | Toggle Away mode from the keyboard |
-
-The TUI displays `PING ON` while Away mode is active and `PING OFF` while normal
-timers are active. Away mode is saved and bypasses both timers until turned off.
-
-## Configuration
-
-| Option | Default | Description |
+| Option | Default | What it does |
 | --- | --- | --- |
-| `events` | `result`, `permission`, `question` | Notifications to send |
-| `requestDelayMinutes` | `3` | Wait before pinging for an unanswered request |
-| `completionMinMinutes` | `30` | Minimum task runtime before sending a completion |
-| `away` | `false` | Immediately ping for selected events |
-| `awayKeybind` | `<leader>p` | Shortcut for Away mode; use `none` to disable |
-| `replies` | `true` | Allow replies from Messages |
-| `deviceName` | — | Prefix messages with a device label |
-| `includeSubagents` | `false` | Include subagent sessions |
+| `events` | `["result", "permission", "question"]` | What to message you about. OpenCode event names like `session.idle` work too |
+| `requestDelayMinutes` | `3` | How long a request waits before you get a message. `0` is right away |
+| `completionMinMinutes` | `30` | Skip tasks shorter than this. `0` sends them all |
+| `away` | `false` | Start in Away mode |
+| `awayKeybind` | `<leader>p` | Shortcut for Away mode. `none` turns it off |
+| `replies` | `true` | Set to `false` to only get notifications |
+| `deviceName` | None | A name to put in front of each message |
+| `includeSubagents` | `false` | Also message you about subagents |
+| `senderPhone` | None | Which number to send from, if your Photon project has several |
+| `serverUrl` | None | Your server's address. Needed for questions on a standalone server. If it uses a token, set `OC_PING_OPENCODE_TOKEN` |
 
-Timers accept fractional minutes. Set a timer to `0` for immediate notifications.
-Settings changed through `/ping` are saved for the current workspace.
+Changes you make in `/ping` are saved for that project and override these.
 
-### Events
+## Limits
 
-| Event | Notification |
-| --- | --- |
-| `result` | Successful completion and the assistant's final text |
-| `permission` | Permission action, resources, and reply controls |
-| `question` | Question fields, choices, and reply controls |
+- You won't hear about anything that happened while OpenCode was disconnected.
+- If a "finished" message fails to send, it isn't sent again.
+- Running several OpenCode servers on one Photon project isn't supported.
 
-Exact OpenCode V2 event names are also supported, such as `session.idle`,
-`permission.asked`, and `form.created`.
-
-## Replying from Messages
-
-Use iMessage's native **Reply** action on the notification. Unthreaded messages
-are ignored.
-
-### Permissions
-
-Reply with:
-
-- `allow` — approve once
-- `always` — save approval using OpenCode's permission rules
-- `deny` — reject
-
-### Questions
-
-- Reply with an option number, label, or value.
-- Separate multiple selections with commas.
-- Use `yes`/`no` for boolean fields.
-- For multi-field forms, send one answer per line in the same order as the
-  questions. Use `-` to skip an optional question.
-- Reply with `/cancel` to cancel the question.
-
-Browser-only fields must be completed in OpenCode. Reply mappings expire after
-24 hours and only accept replies from the configured recipient.
-
-## Advanced options
-
-- Set `senderPhone` to choose a line when your Photon project has multiple
-  dedicated numbers.
-- For a standalone or custom OpenCode server, set `serverUrl`. If it uses bearer
-  authentication, provide `OC_PING_OPENCODE_TOKEN` in the environment.
-- Set `replies: false` for notification-only use.
-
-## Local development
-
-From the plugin workspace, build and run the plugin directly:
-
-```sh
-cd packages/oc-ping
-bun install
-bun run build
-cp opencode.example.jsonc opencode.jsonc
-opencode2 --standalone
-```
-
-The example configuration loads `./dist`. Rebuild after code changes and reopen
-OpenCode if the TUI does not reload automatically.
-
-Run the automated checks with:
-
-```sh
-bun run check
-bun run test
-bun run publish:dry-run
-```
-
-## Current limitations
-
-- Events missed while OpenCode is disconnected are not replayed.
-- Completion notifications are not durably retried after a failed send.
-- Multiple OpenCode processes using the same Photon project are not coordinated.
-
-## References
-
-- [OpenCode V2 plugins](https://opencode.ai/v2/docs/build/plugins)
-- [Photon Spectrum setup](https://photon.codes/docs/spectrum-ts/getting-started)
-- [Photon iMessage routing](https://photon.codes/docs/spectrum-ts/providers/imessage/connection-and-routing)
+To work on the plugin, see [DEVELOPMENT.md](../../DEVELOPMENT.md).

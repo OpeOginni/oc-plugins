@@ -1,119 +1,84 @@
 # oc-auto-perms
 
-Intent-aware permissions for OpenCode V2, powered by TypeSafe AI's Jev decision model.
+Write permission rules for [OpenCode](https://opencode.ai) in plain English. TypeSafe AI's Jev model checks each tool call against your rules, then allows it, blocks it or asks you.
+
+A rule like "only access google.com" applies whether your agent uses `webfetch`, `curl` or another tool.
 
 Requires OpenCode 2.2.6 or newer.
 
-Unlike static permission rules, `oc-auto-perms` evaluates the policy, recent user requests, and full tool input together. A rule such as “only access google.com” therefore applies whether the agent uses `webfetch`, `curl`, or another tool.
-
 ## Setup
 
-```sh
-npm install oc-auto-perms
-```
+1. Set `JEV_API_KEY` in `.env` or in the OpenCode server's environment. You can also use [another gateway](#gateways).
+2. Add the plugin and your rules to `opencode.jsonc`:
 
-By default the plugin uses TypeSafe directly. Set `JEV_API_KEY` in `.env` or the OpenCode server environment, then add the plugin to `opencode.jsonc`:
+   ```jsonc
+   {
+     "plugins": [
+       {
+         "package": "oc-auto-perms",
+         "options": {
+           "permissions": [
+             {
+               "effect": "allow",
+               "when": "Only inspects repository status.",
+               "tools": ["shell"],
+               "examples": ["git status", "git diff --stat"]
+             },
+             {
+               "effect": "allow",
+               "when": "Only accesses web content from google.com or its subdomains.",
+               "examples": ["curl https://google.com", "!curl https://example.com"]
+             },
+             { "effect": "deny", "when": "Sends secrets or credentials over the network." }
+           ]
+         }
+       }
+     ]
+   }
+   ```
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    {
-      "package": "oc-auto-perms",
-      "options": {
-        "guardedTools": ["shell", "webfetch", "websearch"],
-        "permissions": [
-          {
-            "tools": ["shell"],
-            "effect": "allow",
-            "examples": ["git status", "git diff --stat"],
-            "when": "Only inspects repository status."
-          },
-          {
-            "effect": "allow",
-            "examples": ["curl https://google.com", "!curl https://example.com"],
-            "when": "Only accesses web content from google.com or its subdomains."
-          },
-          { "effect": "deny", "when": "Sends secrets or credentials over the network." }
-        ]
-      }
-    }
-  ]
-}
-```
+3. Restart OpenCode.
 
-## Jev gateways
+> [!WARNING]
+> Rules don't cover Code Mode. An agent can use its `execute` tool to get around them. Restrict Code Mode with OpenCode's own permissions.
 
-The plugin supports TypeSafe, OpenRouter, Vercel AI Gateway, and OpenCode Zen through their native System One endpoints. Gateway accounts already connected through OpenCode are reused automatically, so their keys do not need to be duplicated in plugin configuration.
+## Rules
 
-```jsonc
-{
-  "plugins": [
-    {
-      "package": "oc-auto-perms",
-      "options": {
-        "gateway": "opencode",
-        "permissions": [
-          { "effect": "allow", "when": "Only inspects the current repository." }
-        ]
-      }
-    }
-  ]
-}
-```
+| Field | Required | What it does |
+| --- | --- | --- |
+| `effect` | Yes | `"allow"`, `"ask"` or `"deny"` |
+| `when` | Yes | When the rule applies, in plain English |
+| `tools` | No | Tool names, or `"all"`. Defaults to every guarded tool |
+| `examples` | No | Hints for Jev. Start one with `!` to show what the rule doesn't cover |
 
-| Gateway | `gateway` | Default model | Authentication |
-| --- | --- | --- | --- |
-| TypeSafe | `"typesafe"` | `jev-latest` | `JEV_API_KEY` |
-| OpenRouter | `"openrouter"` | `jev-latest` | Connected OpenRouter account, then `JEV_API_KEY` |
-| Vercel AI Gateway | `"vercel"` | `typesafe-ai/jev` | Connected Vercel account, then `JEV_API_KEY` |
-| OpenCode Zen | `"opencode"` | `jev-1.13` | Connected OpenCode account, then `JEV_API_KEY` |
-
-For OpenRouter, Vercel, and Zen, the plugin first tries the active account configured through OpenCode's `/connect`. If none is available, every gateway falls back to the same `JEV_API_KEY` environment variable. TypeSafe uses `JEV_API_KEY` directly because it is not an OpenCode provider.
-
-The plugin resolves the active gateway credential for each evaluation, so account switches and reconnects take effect without reloading it. Missing credentials, rejected credentials, insufficient credits, rate limits, unavailable models, timeouts, and provider outages fall back to user confirmation with an actionable error message. Existing native OpenCode `ask` and `deny` decisions remain unchanged.
-
-Calls still go directly to each gateway's typed System One endpoint rather than OpenCode's text-generation route. This preserves Jev's choice and confidence response.
-
-## Policy rules
-
-- `effect` and `when` are required.
-- `tools` is optional and defaults to every guarded tool. It accepts `"all"` or a list of tool names.
-- `examples` are optional hints, not an exhaustive allowlist. Prefix counterexamples with `!`.
-- Rules are ordered; the last applicable rule wins.
-- If no `allow` rule matches, the action is denied.
-
-Jev judges intent across tools, so switching from `webfetch` to `curl` does not bypass a rule.
-
-## Supported tools
-
-`oc-auto-perms` supports the following permission-exposed OpenCode tools:
-
-- `read`
-- `edit`, `write`, and `patch`
-- `glob` and `grep`
-- `shell`
-- `subagent`
-- `skill`
-- `question`
-- `webfetch` and `websearch`
-- MCP and custom plugin tools
-
-External-directory checks made by these tools are evaluated too. Use `guardedTools: "all"` to cover every supported tool, including tools added by plugins or MCP servers.
+If several rules apply, the last one wins. If no `allow` rule applies, the call is denied.
 
 ## Options
 
-| Option | Default | Description |
+| Option | Default | What it does |
 | --- | --- | --- |
-| `gateway` | `"typesafe"` | `"typesafe"`, `"openrouter"`, `"vercel"`, or `"opencode"` |
-| `model` | gateway-specific | Jev model sent to the gateway |
-| `guardedTools` | `"all"` | `"all"` or the tool names Jev should evaluate |
-| `permissions` | required | Ordered policy rules |
-| `minConfidence` | `0.8` | Confidence required for an automatic decision |
-| `historyLimit` | `3` | Recent user messages included as context |
+| `permissions` | Required | Your rules, in order |
+| `guardedTools` | `"all"` | Which tools to check. `"all"` includes MCP and plugin tools |
+| `minConfidence` | `0.8` | How sure Jev must be to decide without you, from 0 to 1 |
+| `historyLimit` | `3` | How many of your recent messages Jev sees, from 1 to 50 |
+| `gateway` | `"typesafe"` | Where to call Jev. See below |
+| `model` | Set by the gateway | Which Jev model to use |
 
-OpenCode remains the outer permission layer: native `deny` is final, native `ask` always prompts, and Jev can narrow a native `allow`. Low-confidence decisions and API errors also fall back to `ask`.
+## Gateways
 
-> **Note:** Agents can use Code Mode `execute` to bypass these policies because OpenCode does not expose Code Mode programs to plugins. Use native OpenCode permissions to restrict Code Mode when needed.
+| `gateway` | Service | Default model |
+| --- | --- | --- |
+| `"typesafe"` | TypeSafe | `jev-latest` |
+| `"openrouter"` | OpenRouter | `jev-latest` |
+| `"vercel"` | Vercel AI Gateway | `typesafe-ai/jev` |
+| `"opencode"` | OpenCode Zen | `jev-1.13` |
 
-Keep deterministic OpenCode rules for hard boundaries and use Jev for semantic policies. The policy, recent user messages, permission resources, and tool input are sent to the selected gateway for evaluation.
+OpenRouter, Vercel and Zen use the account you connected with `/connect` in OpenCode. If there isn't one, they use `JEV_API_KEY`. TypeSafe always uses `JEV_API_KEY`.
+
+## Good to know
+
+- **OpenCode's own permissions come first.** If OpenCode would ask or deny, that stands. The plugin only checks calls OpenCode would allow, so keep your hard limits there.
+- **When in doubt, it asks you.** That includes when Jev isn't sure enough, or the gateway can't be reached.
+- **What gets sent:** your rules, your recent messages and the tool call go to the gateway you picked.
+
+To work on the plugin, see [DEVELOPMENT.md](../../DEVELOPMENT.md).
